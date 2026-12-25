@@ -1,0 +1,21 @@
+# Text files (enforce LF)
+*.html text eol=lf
+*.js text eol=lf
+*.json text eol=lf
+*.jsonc text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.cfg text eol=lf
+_headers text eol=lf
+
+# Binary WASM / TeX Live / Font assets (prevent line-ending mangling and diff bloat)
+*.gz binary
+*.part00 binary
+*.part01 binary
+*.part02 binary
+*.part03 binary
+*.part04 binary
+*.part05 binary
+*.fmt binary
+*.wasm binary
+*.data binary
