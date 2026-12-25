@@ -303,6 +303,97 @@
   .progress-bar-fill { height: 100%; width: 0%; background: var(--accent); transition: width 0.15s ease; }
   .overlay-stage { font-size: 14px; font-weight: 600; color: var(--text); }
   .overlay-detail { font-size: 12px; color: var(--muted); }
+
+  /* GitHub Integration Modal */
+  button#githubBtn.connected { border-color: rgba(52, 211, 153, 0.55); color: #a7f3d0; }
+  .gh-backdrop {
+    position: fixed; inset: 0; background: rgba(6, 9, 15, 0.72);
+    display: none; align-items: center; justify-content: center;
+    padding: 14px; z-index: 100; backdrop-filter: blur(2px);
+  }
+  .gh-backdrop.open { display: flex; }
+  .gh-modal {
+    width: min(760px, 100%); max-height: min(88vh, 820px);
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: 0 20px 54px rgba(0, 0, 0, 0.65);
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .gh-header {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 11px 16px; background: var(--panel-2); border-bottom: 1px solid var(--border);
+  }
+  .gh-title { font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .gh-user-badge {
+    font-size: 11px; font-weight: 500; padding: 2px 8px; border-radius: 999px;
+    background: rgba(52, 211, 153, 0.14); color: var(--ok); border: 1px solid rgba(52, 211, 153, 0.3);
+    display: none;
+  }
+  .gh-user-badge.visible { display: inline-block; }
+  .gh-body {
+    flex: 1 1 auto; overflow-y: auto; padding: 14px 16px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .gh-conn-box {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+    padding: 11px 12px; display: flex; flex-direction: column; gap: 9px;
+  }
+  .gh-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .gh-field { display: flex; flex-direction: column; gap: 4px; flex: 1 1 200px; min-width: 0; }
+  .gh-field label { font-size: 11px; color: var(--muted); font-weight: 500; }
+  .gh-input, .gh-select {
+    width: 100%; background: var(--panel-2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 6px; padding: 6px 9px;
+    font-size: 12.5px; font-family: inherit; outline: none;
+  }
+  .gh-input.mono { font-family: var(--mono); font-size: 12px; }
+  .gh-input:focus, .gh-select:focus { border-color: var(--accent); }
+  .gh-tabs {
+    display: flex; gap: 6px; border-bottom: 1px solid var(--border); padding-bottom: 8px;
+  }
+  .gh-tab {
+    padding: 6px 14px; font-size: 12.5px; font-weight: 600; border-radius: 6px;
+    background: transparent; border: 1px solid transparent; color: var(--muted); cursor: pointer;
+  }
+  .gh-tab.active {
+    background: rgba(79, 140, 255, 0.16); color: #dbeafe; border-color: rgba(79, 140, 255, 0.45);
+  }
+  .gh-panel { display: none; flex-direction: column; gap: 10px; }
+  .gh-panel.active { display: flex; }
+  .gh-tree-box {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 7px;
+    max-height: 290px; overflow-y: auto; padding: 6px; font-size: 12.5px;
+  }
+  .gh-tree-empty { color: var(--muted); padding: 16px; text-align: center; font-size: 12px; }
+  .gh-dir-row, .gh-file-row {
+    display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 5px;
+    user-select: none;
+  }
+  .gh-dir-row:hover, .gh-file-row:hover { background: #1e2436; }
+  .gh-dir-toggle {
+    width: 16px; text-align: center; color: var(--muted); cursor: pointer; font-size: 10px; flex-shrink: 0;
+  }
+  .gh-dir-name { color: #cbd5e1; font-weight: 600; cursor: pointer; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gh-file-name { font-family: var(--mono); font-size: 12px; color: var(--text); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+  .gh-file-size { font-family: var(--mono); font-size: 11px; color: var(--muted); flex-shrink: 0; }
+  .gh-dir-children { padding-left: 18px; }
+  .gh-dir-children.collapsed { display: none; }
+  .gh-check-label {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); cursor: pointer; user-select: none;
+  }
+  .gh-check-label input { accent-color: var(--accent); cursor: pointer; }
+  .gh-status {
+    font-size: 12px; padding: 8px 10px; border-radius: 6px;
+    background: var(--bg); border: 1px solid var(--border); color: var(--muted);
+    line-height: 1.5; word-break: break-word;
+  }
+  .gh-status.ok { border-color: rgba(52, 211, 153, 0.45); color: #a7f3d0; background: rgba(16, 185, 129, 0.08); }
+  .gh-status.err { border-color: rgba(248, 113, 113, 0.5); color: #fecaca; background: rgba(239, 68, 68, 0.09); }
+  .gh-status a { color: #93c5fd; text-decoration: underline; }
+  .gh-footer {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 10px 16px; background: var(--panel-2); border-top: 1px solid var(--border);
+  }
+  .gh-hint { font-size: 11px; color: var(--muted); }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" defer></script>
 </head>
@@ -332,6 +423,7 @@
       <button id="compileBtn" class="primary">コンパイル (Ctrl+Enter)</button>
       <button id="downloadPdfBtn" disabled>PDF保存</button>
       <button id="downloadZipBtn" title="全プロジェクトファイルをZIP保存">ZIP保存</button>
+      <button id="githubBtn" title="GitHubリポジトリから読込・Push">GitHub</button>
       <button id="clearCacheBtn" title="IndexedDBキャッシュを削除">キャッシュ消去</button>
       <div class="spacer"></div>
       <div class="status-pill">
@@ -421,6 +513,139 @@
       </div>
     </section>
   </main>
+</div>
+
+<div id="ghBackdrop" class="gh-backdrop" role="dialog" aria-modal="true" aria-labelledby="ghModalTitle">
+  <div class="gh-modal">
+    <div class="gh-header">
+      <div class="gh-title" id="ghModalTitle">
+        GitHub 連携（読込・Push）
+        <span id="ghUserBadge" class="gh-user-badge"></span>
+      </div>
+      <button id="ghCloseBtn" class="icon-btn" title="閉じる">✕</button>
+    </div>
+
+    <div class="gh-body">
+      <div class="gh-conn-box">
+        <div class="gh-row">
+          <div class="gh-field" style="flex: 2 1 280px;">
+            <label for="ghTokenInput">GitHub Personal Access Token（PAT）</label>
+            <div style="display:flex;gap:6px;">
+              <input id="ghTokenInput" class="gh-input mono" type="password" autocomplete="off" placeholder="ghp_... または github_pat_...（入力でリポジトリ自動取得）" />
+              <button id="ghToggleTokenBtn" class="icon-btn" type="button" title="表示切替">表示</button>
+              <button id="ghConnectBtn" class="icon-btn" type="button" title="接続してリポジトリ一覧を再取得">接続</button>
+            </div>
+          </div>
+        </div>
+        <div class="gh-row">
+          <div class="gh-field" style="flex: 2 1 260px;">
+            <label for="ghRepoSelect">リポジトリ</label>
+            <select id="ghRepoSelect" class="gh-select">
+              <option value="">トークンを入力すると一覧を取得します</option>
+            </select>
+          </div>
+          <div class="gh-field" style="flex: 1 1 150px;">
+            <label for="ghRepoManual">または直接指定（owner/repo）</label>
+            <input id="ghRepoManual" class="gh-input mono" type="text" placeholder="owner/repo" />
+          </div>
+          <div class="gh-field" style="flex: 1 1 130px;">
+            <label for="ghBranchSelect">ブランチ</label>
+            <select id="ghBranchSelect" class="gh-select">
+              <option value="main">main</option>
+            </select>
+          </div>
+        </div>
+        <div class="gh-row" style="justify-content:space-between;">
+          <label class="gh-check-label">
+            <input id="ghSaveTokenChk" type="checkbox" checked />
+            トークン・接続先をブラウザ（localStorage）に保存
+          </label>
+          <button id="ghClearTokenBtn" class="icon-btn" type="button">保存情報を消去</button>
+        </div>
+      </div>
+
+      <div class="gh-tabs">
+        <button id="ghTabPull" class="gh-tab active" type="button">読込（Pull）</button>
+        <button id="ghTabPush" class="gh-tab" type="button">Push（保存）</button>
+      </div>
+
+      <!-- Pull Panel -->
+      <div id="ghPanelPull" class="gh-panel active">
+        <div class="gh-row">
+          <input id="ghTreeFilter" class="gh-input" style="flex: 1 1 180px;" type="text" placeholder="パス・ファイル名で絞り込み..." />
+          <label class="gh-check-label">
+            <input id="ghTexOnlyChk" type="checkbox" checked />
+            TeX・画像関連のみ
+          </label>
+          <button id="ghReloadTreeBtn" class="icon-btn" type="button">ツリー更新</button>
+          <button id="ghPullSelectAllBtn" class="icon-btn" type="button">全選択</button>
+          <button id="ghPullClearAllBtn" class="icon-btn" type="button">全解除</button>
+        </div>
+
+        <div id="ghPullTree" class="gh-tree-box">
+          <div class="gh-tree-empty">トークンを入力し，リポジトリとブランチを選択するとファイル一覧が表示されます．</div>
+        </div>
+
+        <div class="gh-row" style="justify-content:space-between;">
+          <div class="gh-row">
+            <label class="gh-check-label" title="選択したファイルの共通親フォルダを基準パスとして取り除き，Push先フォルダにも自動設定します">
+              <input id="ghStripCommonChk" type="checkbox" checked />
+              共通フォルダを基準パスとして展開（推奨）
+            </label>
+            <select id="ghPullModeSelect" class="gh-select" style="width:auto;">
+              <option value="replace" selected>プロジェクトを置換して読込</option>
+              <option value="merge">現在のプロジェクトに追加・上書き</option>
+            </select>
+          </div>
+          <span id="ghPullSummary" class="gh-hint">選択: 0件</span>
+        </div>
+
+        <div class="gh-row" style="justify-content:flex-end;">
+          <button id="ghExecPullBtn" class="primary" type="button" disabled>選択ファイルを読み込む</button>
+        </div>
+      </div>
+
+      <!-- Push Panel -->
+      <div id="ghPanelPush" class="gh-panel">
+        <div class="gh-row">
+          <div class="gh-field" style="flex: 1 1 220px;">
+            <label for="ghPushDirInput">Push先フォルダ（空欄でリポジトリ直下）</label>
+            <input id="ghPushDirInput" class="gh-input mono" type="text" placeholder="例: docs/paper" />
+          </div>
+          <div class="gh-field" style="flex: 2 1 280px;">
+            <label for="ghCommitMsgInput">コミットメッセージ</label>
+            <input id="ghCommitMsgInput" class="gh-input" type="text" value="Update LaTeX files via Browser TeX Studio" />
+          </div>
+        </div>
+
+        <div class="gh-row" style="justify-content:space-between;">
+          <div class="gh-row">
+            <button id="ghPushSelectAllBtn" class="icon-btn" type="button">全選択</button>
+            <button id="ghPushActiveOnlyBtn" class="icon-btn" type="button">編集中のみ</button>
+            <button id="ghPushClearAllBtn" class="icon-btn" type="button">全解除</button>
+          </div>
+          <label class="gh-check-label" id="ghIncludePdfWrap">
+            <input id="ghIncludePdfChk" type="checkbox" disabled />
+            コンパイル済みPDFも含める
+          </label>
+        </div>
+
+        <div id="ghPushList" class="gh-tree-box"></div>
+
+        <div class="gh-row" style="justify-content:space-between;">
+          <span id="ghPushSummary" class="gh-hint">Push対象: 0件</span>
+          <button id="ghExecPushBtn" class="primary" type="button">1コミットでGitHubへPush</button>
+        </div>
+      </div>
+
+      <div id="ghStatusBox" class="gh-status">トークンを入力するとリポジトリとブランチ候補を自動取得します．Fine-grained PATは対象リポジトリの Contents（Read and write）権限が必要です．</div>
+    </div>
+
+    <div class="gh-footer">
+      <span class="gh-hint">通信はブラウザからGitHub APIへ直接送信されます（第三者サーバー非経由）．</span>
+      <button id="ghFooterCloseBtn" type="button">閉じる</button>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -2171,6 +2396,873 @@ window.addEventListener('resize', () => {
     resizePdfTimer = setTimeout(() => drawCurrentPdfDoc(), 200);
   }
 });
+
+// ---------------------------------------------------------------------------
+// GitHub Integration (Token-based Repo/Branch Auto-fetch, Tree Pull, Atomic Push)
+// ---------------------------------------------------------------------------
+const GH_STORAGE_KEY = 'bts_github_cfg_v1';
+const GH_TEX_EXTS = new Set([
+  'tex', 'sty', 'cls', 'bib', 'bst', 'cfg', 'def', 'fd', 'clo',
+  'png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'pdf', 'eps',
+  'txt', 'md', 'lua', 'csv', 'tsv', 'json', 'yml', 'yaml', 'dat'
+]);
+
+const githubBtn = document.getElementById('githubBtn');
+const ghBackdrop = document.getElementById('ghBackdrop');
+const ghCloseBtn = document.getElementById('ghCloseBtn');
+const ghFooterCloseBtn = document.getElementById('ghFooterCloseBtn');
+const ghUserBadge = document.getElementById('ghUserBadge');
+const ghTokenInput = document.getElementById('ghTokenInput');
+const ghToggleTokenBtn = document.getElementById('ghToggleTokenBtn');
+const ghConnectBtn = document.getElementById('ghConnectBtn');
+const ghRepoSelect = document.getElementById('ghRepoSelect');
+const ghRepoManual = document.getElementById('ghRepoManual');
+const ghBranchSelect = document.getElementById('ghBranchSelect');
+const ghSaveTokenChk = document.getElementById('ghSaveTokenChk');
+const ghClearTokenBtn = document.getElementById('ghClearTokenBtn');
+const ghTabPull = document.getElementById('ghTabPull');
+const ghTabPush = document.getElementById('ghTabPush');
+const ghPanelPull = document.getElementById('ghPanelPull');
+const ghPanelPush = document.getElementById('ghPanelPush');
+const ghTreeFilter = document.getElementById('ghTreeFilter');
+const ghTexOnlyChk = document.getElementById('ghTexOnlyChk');
+const ghReloadTreeBtn = document.getElementById('ghReloadTreeBtn');
+const ghPullSelectAllBtn = document.getElementById('ghPullSelectAllBtn');
+const ghPullClearAllBtn = document.getElementById('ghPullClearAllBtn');
+const ghPullTree = document.getElementById('ghPullTree');
+const ghStripCommonChk = document.getElementById('ghStripCommonChk');
+const ghPullModeSelect = document.getElementById('ghPullModeSelect');
+const ghPullSummary = document.getElementById('ghPullSummary');
+const ghExecPullBtn = document.getElementById('ghExecPullBtn');
+const ghPushDirInput = document.getElementById('ghPushDirInput');
+const ghCommitMsgInput = document.getElementById('ghCommitMsgInput');
+const ghPushSelectAllBtn = document.getElementById('ghPushSelectAllBtn');
+const ghPushActiveOnlyBtn = document.getElementById('ghPushActiveOnlyBtn');
+const ghPushClearAllBtn = document.getElementById('ghPushClearAllBtn');
+const ghIncludePdfChk = document.getElementById('ghIncludePdfChk');
+const ghPushList = document.getElementById('ghPushList');
+const ghPushSummary = document.getElementById('ghPushSummary');
+const ghExecPushBtn = document.getElementById('ghExecPushBtn');
+const ghStatusBox = document.getElementById('ghStatusBox');
+
+const ghState = {
+  user: null,
+  repos: [],
+  treeItems: [], // { path, sha, size }
+  selectedPullPaths: new Set(),
+  collapsedDirs: new Set(),
+  selectedPushPaths: new Set(),
+  busy: false,
+  lastFetchedToken: '',
+  treeKey: '',
+};
+
+function setGhStatus(msg, kind = '', isHtml = false) {
+  ghStatusBox.className = 'gh-status' + (kind ? ' ' + kind : '');
+  if (isHtml) ghStatusBox.innerHTML = msg;
+  else ghStatusBox.textContent = msg;
+}
+
+function getGhRepoFull() {
+  const manual = ghRepoManual.value.trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/i, '').replace(/^\/+|\/+$/g, '');
+  if (manual && manual.includes('/')) return manual;
+  return ghRepoSelect.value.trim();
+}
+
+function getGhBranch() {
+  return ghBranchSelect.value.trim() || 'main';
+}
+
+function saveGhConfig() {
+  if (!ghSaveTokenChk.checked) {
+    try { localStorage.removeItem(GH_STORAGE_KEY); } catch (_) {}
+    return;
+  }
+  const cfg = {
+    token: ghTokenInput.value.trim(),
+    repo: getGhRepoFull(),
+    branch: getGhBranch(),
+    pushDir: sanitizePath(ghPushDirInput.value),
+  };
+  try { localStorage.setItem(GH_STORAGE_KEY, JSON.stringify(cfg)); } catch (_) {}
+}
+
+function loadGhConfig() {
+  try {
+    const raw = localStorage.getItem(GH_STORAGE_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch (_) {
+    return null;
+  }
+}
+
+function updateGhHeaderBadge() {
+  const repo = getGhRepoFull();
+  const branch = getGhBranch();
+  if (ghState.user && repo) {
+    githubBtn.classList.add('connected');
+    githubBtn.title = `GitHub連携中: ${repo}@${branch}`;
+  } else {
+    githubBtn.classList.remove('connected');
+    githubBtn.title = 'GitHubリポジトリから読込・Push';
+  }
+}
+
+async function ghApiFetch(path, options = {}) {
+  const token = ghTokenInput.value.trim();
+  if (!token) throw new Error('Personal Access Tokenを入力してください．');
+  const headers = Object.assign({
+    'Accept': 'application/vnd.github+json',
+    'Authorization': `Bearer ${token}`,
+    'X-GitHub-Api-Version': '2022-11-28',
+  }, options.headers || {});
+  const res = await fetch(`https://api.github.com${path}`, Object.assign({}, options, { headers }));
+  if (!res.ok) {
+    let detail = '';
+    try {
+      const j = await res.json();
+      detail = j.message || '';
+    } catch (_) {}
+    throw new Error(`GitHub APIエラー (${res.status})${detail ? ': ' + detail : ''}`);
+  }
+  if (res.status === 204) return null;
+  return res.json();
+}
+
+function bytesToBase64(bytes) {
+  const CHUNK = 0x8000;
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK));
+  }
+  return btoa(bin);
+}
+
+function base64ToBytes(b64) {
+  const clean = String(b64 || '').replace(/\s+/g, '');
+  const bin = atob(clean);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function computeCommonDirPrefix(paths) {
+  if (!paths.length) return '';
+  const dirPartsList = paths.map((p) => {
+    const parts = sanitizePath(p).split('/');
+    parts.pop(); // drop filename
+    return parts;
+  });
+  let common = dirPartsList[0].slice();
+  for (let i = 1; i < dirPartsList.length; i++) {
+    const cur = dirPartsList[i];
+    let k = 0;
+    while (k < common.length && k < cur.length && common[k] === cur[k]) k++;
+    common = common.slice(0, k);
+    if (!common.length) break;
+  }
+  return common.join('/');
+}
+
+async function runWithConcurrency(items, limit, fn) {
+  const results = new Array(items.length);
+  let nextIdx = 0;
+  async function workerLoop() {
+    while (nextIdx < items.length) {
+      const i = nextIdx++;
+      results[i] = await fn(items[i], i);
+    }
+  }
+  const workers = [];
+  for (let w = 0; w < Math.min(limit, items.length); w++) workers.push(workerLoop());
+  await Promise.all(workers);
+  return results;
+}
+
+async function ghConnectAndFetchRepos(preferredRepo = '', preferredBranch = '') {
+  const token = ghTokenInput.value.trim();
+  if (!token) {
+    ghUserBadge.classList.remove('visible');
+    ghState.user = null;
+    updateGhHeaderBadge();
+    return;
+  }
+  setGhStatus('GitHubへ接続し，リポジトリ一覧を取得中...');
+  try {
+    const [user, repos] = await Promise.all([
+      ghApiFetch('/user'),
+      ghApiFetch('/user/repos?per_page=100&sort=updated&affiliation=owner,collaborator,organization_member'),
+    ]);
+    ghState.user = user;
+    ghState.repos = Array.isArray(repos) ? repos : [];
+    ghState.lastFetchedToken = token;
+    ghUserBadge.textContent = `@${user.login}`;
+    ghUserBadge.classList.add('visible');
+
+    ghRepoSelect.innerHTML = '';
+    if (!ghState.repos.length) {
+      ghRepoSelect.innerHTML = '<option value="">リポジトリが見つかりません（右欄へ直接入力可）</option>';
+    } else {
+      for (const r of ghState.repos) {
+        const opt = document.createElement('option');
+        opt.value = r.full_name;
+        opt.textContent = `${r.full_name}${r.private ? ' (Private)' : ''}`;
+        ghRepoSelect.appendChild(opt);
+      }
+    }
+
+    const targetRepo = preferredRepo || ghRepoManual.value.trim() || (ghState.repos[0] ? ghState.repos[0].full_name : '');
+    if (targetRepo) {
+      const inList = ghState.repos.some((r) => r.full_name === targetRepo);
+      if (inList) {
+        ghRepoSelect.value = targetRepo;
+        ghRepoManual.value = '';
+      } else {
+        ghRepoManual.value = targetRepo;
+      }
+    }
+    saveGhConfig();
+    updateGhHeaderBadge();
+    setGhStatus(`@${user.login}として接続完了（${ghState.repos.length}件のリポジトリを取得）．ブランチ一覧を読み込みます...`, 'ok');
+    if (getGhRepoFull()) {
+      await ghFetchBranches(preferredBranch);
+    }
+  } catch (err) {
+    ghUserBadge.classList.remove('visible');
+    ghState.user = null;
+    updateGhHeaderBadge();
+    setGhStatus(err.message || String(err), 'err');
+  }
+}
+
+async function ghFetchBranches(preferredBranch = '') {
+  const repo = getGhRepoFull();
+  if (!repo || !repo.includes('/')) return;
+  const [owner, name] = repo.split('/');
+  setGhStatus(`${repo}のブランチ一覧を取得中...`);
+  try {
+    const branches = await ghApiFetch(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/branches?per_page=100`);
+    const repoMeta = ghState.repos.find((r) => r.full_name === repo);
+    const defaultBr = repoMeta ? repoMeta.default_branch : 'main';
+
+    ghBranchSelect.innerHTML = '';
+    if (Array.isArray(branches) && branches.length) {
+      for (const b of branches) {
+        const opt = document.createElement('option');
+        opt.value = b.name;
+        opt.textContent = b.name + (b.name === defaultBr ? ' (default)' : '');
+        ghBranchSelect.appendChild(opt);
+      }
+      const pick = (preferredBranch && branches.some((b) => b.name === preferredBranch))
+        ? preferredBranch
+        : (branches.some((b) => b.name === defaultBr) ? defaultBr : branches[0].name);
+      ghBranchSelect.value = pick;
+    } else {
+      ghBranchSelect.innerHTML = `<option value="${escapeHtml(defaultBr)}">${escapeHtml(defaultBr)}</option>`;
+    }
+    saveGhConfig();
+    updateGhHeaderBadge();
+    await ghFetchTree();
+  } catch (err) {
+    setGhStatus(err.message || String(err), 'err');
+  }
+}
+
+async function ghFetchTree() {
+  const repo = getGhRepoFull();
+  const branch = getGhBranch();
+  if (!repo || !repo.includes('/')) return;
+  const [owner, name] = repo.split('/');
+  setGhStatus(`${repo} (${branch}) のファイルツリーを取得中...`);
+  try {
+    const data = await ghApiFetch(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/git/trees/${encodeURIComponent(branch)}?recursive=1`);
+    const blobs = (data.tree || [])
+      .filter((item) => item.type === 'blob' && item.path)
+      .map((item) => ({ path: sanitizePath(item.path), sha: item.sha, size: item.size || 0 }))
+      .filter((item) => item.path)
+      .sort((a, b) => a.path.localeCompare(b.path));
+    ghState.treeItems = blobs;
+    ghState.selectedPullPaths.clear();
+    ghState.collapsedDirs.clear();
+    ghState.treeKey = `${repo}@${branch}`;
+    renderGhPullTree();
+    const truncNote = data.truncated ? '（ファイル数が多いため一部省略されています）' : '';
+    setGhStatus(`${repo} (${branch}): ${blobs.length}件のファイルを取得しました．${truncNote}`, 'ok');
+  } catch (err) {
+    ghState.treeItems = [];
+    renderGhPullTree();
+    setGhStatus(err.message || String(err), 'err');
+  }
+}
+
+function getFilteredTreeItems() {
+  const q = ghTreeFilter.value.trim().toLowerCase();
+  const texOnly = ghTexOnlyChk.checked;
+  return ghState.treeItems.filter((item) => {
+    if (texOnly && !GH_TEX_EXTS.has(getExt(item.path))) return false;
+    if (q && !item.path.toLowerCase().includes(q)) return false;
+    return true;
+  });
+}
+
+function buildTreeHierarchy(items) {
+  const root = { name: '', path: '', dirs: new Map(), files: [] };
+  for (const item of items) {
+    const parts = item.path.split('/');
+    let node = root;
+    let acc = '';
+    for (let i = 0; i < parts.length - 1; i++) {
+      acc = acc ? `${acc}/${parts[i]}` : parts[i];
+      if (!node.dirs.has(parts[i])) {
+        node.dirs.set(parts[i], { name: parts[i], path: acc, dirs: new Map(), files: [] });
+      }
+      node = node.dirs.get(parts[i]);
+    }
+    node.files.push(item);
+  }
+  return root;
+}
+
+function collectNodeFilePaths(node, out = []) {
+  for (const f of node.files) out.push(f.path);
+  for (const d of node.dirs.values()) collectNodeFilePaths(d, out);
+  return out;
+}
+
+function updateGhPullSummary() {
+  let count = 0;
+  let bytes = 0;
+  for (const item of ghState.treeItems) {
+    if (ghState.selectedPullPaths.has(item.path)) {
+      count++;
+      bytes += item.size || 0;
+    }
+  }
+  const kb = (bytes / 1024).toFixed(1);
+  ghPullSummary.textContent = `選択: ${count}件 (${kb} KB)`;
+  ghExecPullBtn.disabled = count === 0 || ghState.busy;
+}
+
+function renderGhPullTree() {
+  ghPullTree.innerHTML = '';
+  const items = getFilteredTreeItems();
+  if (!ghState.treeItems.length) {
+    ghPullTree.innerHTML = '<div class="gh-tree-empty">ファイルツリーがありません．接続後にリポジトリとブランチを選択してください．</div>';
+    updateGhPullSummary();
+    return;
+  }
+  if (!items.length) {
+    ghPullTree.innerHTML = '<div class="gh-tree-empty">条件に一致するファイルがありません（「TeX・画像関連のみ」のチェックを外すと全ファイルを表示します）．</div>';
+    updateGhPullSummary();
+    return;
+  }
+
+  const root = buildTreeHierarchy(items);
+
+  function renderNode(node, container) {
+    const dirs = Array.from(node.dirs.values()).sort((a, b) => a.name.localeCompare(b.name));
+    for (const dir of dirs) {
+      const allPaths = collectNodeFilePaths(dir);
+      const selectedCount = allPaths.filter((p) => ghState.selectedPullPaths.has(p)).length;
+      const collapsed = ghState.collapsedDirs.has(dir.path);
+
+      const row = document.createElement('div');
+      row.className = 'gh-dir-row';
+
+      const toggle = document.createElement('span');
+      toggle.className = 'gh-dir-toggle';
+      toggle.textContent = collapsed ? '▶' : '▼';
+
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.style.accentColor = 'var(--accent)';
+      cb.checked = selectedCount > 0 && selectedCount === allPaths.length;
+      cb.indeterminate = selectedCount > 0 && selectedCount < allPaths.length;
+      cb.addEventListener('change', () => {
+        for (const p of allPaths) {
+          if (cb.checked) ghState.selectedPullPaths.add(p);
+          else ghState.selectedPullPaths.delete(p);
+        }
+        renderGhPullTree();
+      });
+
+      const nameEl = document.createElement('span');
+      nameEl.className = 'gh-dir-name';
+      nameEl.textContent = `📁 ${dir.name}/`;
+      const toggleCollapse = () => {
+        if (ghState.collapsedDirs.has(dir.path)) ghState.collapsedDirs.delete(dir.path);
+        else ghState.collapsedDirs.add(dir.path);
+        renderGhPullTree();
+      };
+      toggle.addEventListener('click', toggleCollapse);
+      nameEl.addEventListener('click', toggleCollapse);
+
+      const countEl = document.createElement('span');
+      countEl.className = 'gh-file-size';
+      countEl.textContent = `${allPaths.length}件`;
+
+      row.appendChild(toggle);
+      row.appendChild(cb);
+      row.appendChild(nameEl);
+      row.appendChild(countEl);
+      container.appendChild(row);
+
+      const childrenWrap = document.createElement('div');
+      childrenWrap.className = 'gh-dir-children' + (collapsed ? ' collapsed' : '');
+      if (!collapsed) renderNode(dir, childrenWrap);
+      container.appendChild(childrenWrap);
+    }
+
+    const files = node.files.slice().sort((a, b) => a.path.localeCompare(b.path));
+    for (const file of files) {
+      const row = document.createElement('div');
+      row.className = 'gh-file-row';
+
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.style.accentColor = 'var(--accent)';
+      cb.checked = ghState.selectedPullPaths.has(file.path);
+      cb.addEventListener('change', () => {
+        if (cb.checked) ghState.selectedPullPaths.add(file.path);
+        else ghState.selectedPullPaths.delete(file.path);
+        renderGhPullTree();
+      });
+
+      const nameEl = document.createElement('span');
+      nameEl.className = 'gh-file-name';
+      nameEl.textContent = file.path.split('/').pop();
+      nameEl.title = file.path;
+      nameEl.addEventListener('click', () => {
+        if (ghState.selectedPullPaths.has(file.path)) ghState.selectedPullPaths.delete(file.path);
+        else ghState.selectedPullPaths.add(file.path);
+        renderGhPullTree();
+      });
+
+      const sizeEl = document.createElement('span');
+      sizeEl.className = 'gh-file-size';
+      sizeEl.textContent = `${(file.size / 1024).toFixed(1)} KB`;
+
+      row.appendChild(cb);
+      row.appendChild(nameEl);
+      row.appendChild(sizeEl);
+      container.appendChild(row);
+    }
+  }
+
+  renderNode(root, ghPullTree);
+  updateGhPullSummary();
+}
+
+function getPushRemotePath(relPath) {
+  const dir = sanitizePath(ghPushDirInput.value);
+  return dir ? `${dir}/${relPath}` : relPath;
+}
+
+function renderGhPushList() {
+  syncEditorToState();
+  ghPushList.innerHTML = '';
+
+  const allPaths = Array.from(projectFiles.keys()).sort((a, b) => {
+    if (a === mainFile) return -1;
+    if (b === mainFile) return 1;
+    return a.localeCompare(b);
+  });
+
+  // Prune stale selections and default-select all if empty
+  for (const p of Array.from(ghState.selectedPushPaths)) {
+    if (!projectFiles.has(p)) ghState.selectedPushPaths.delete(p);
+  }
+  if (ghState.selectedPushPaths.size === 0 && allPaths.length > 0) {
+    for (const p of allPaths) ghState.selectedPushPaths.add(p);
+  }
+
+  const enc = new TextEncoder();
+  let selectedCount = 0;
+  let totalBytes = 0;
+
+  for (const p of allPaths) {
+    const f = projectFiles.get(p);
+    const sz = f.kind === 'text' ? enc.encode(f.content).byteLength : f.content.byteLength;
+    const checked = ghState.selectedPushPaths.has(p);
+    if (checked) { selectedCount++; totalBytes += sz; }
+
+    const row = document.createElement('div');
+    row.className = 'gh-file-row';
+
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.style.accentColor = 'var(--accent)';
+    cb.checked = checked;
+    cb.addEventListener('change', () => {
+      if (cb.checked) ghState.selectedPushPaths.add(p);
+      else ghState.selectedPushPaths.delete(p);
+      renderGhPushList();
+    });
+
+    const remotePath = getPushRemotePath(p);
+    const nameEl = document.createElement('span');
+    nameEl.className = 'gh-file-name';
+    nameEl.textContent = remotePath + (p === mainFile ? ' ★' : '');
+    nameEl.title = `ローカル: ${p} → リモート: ${remotePath}`;
+    nameEl.addEventListener('click', () => {
+      if (ghState.selectedPushPaths.has(p)) ghState.selectedPushPaths.delete(p);
+      else ghState.selectedPushPaths.add(p);
+      renderGhPushList();
+    });
+
+    const sizeEl = document.createElement('span');
+    sizeEl.className = 'gh-file-size';
+    sizeEl.textContent = `${(sz / 1024).toFixed(1)} KB`;
+
+    row.appendChild(cb);
+    row.appendChild(nameEl);
+    row.appendChild(sizeEl);
+    ghPushList.appendChild(row);
+  }
+
+  const hasPdf = Boolean(currentPdfBytes && currentPdfBytes.byteLength > 0);
+  ghIncludePdfChk.disabled = !hasPdf;
+  if (!hasPdf) ghIncludePdfChk.checked = false;
+  if (hasPdf && ghIncludePdfChk.checked) {
+    selectedCount++;
+    totalBytes += currentPdfBytes.byteLength;
+  }
+
+  ghPushSummary.textContent = `Push対象: ${selectedCount}件 (${(totalBytes / 1024).toFixed(1)} KB)`;
+  ghExecPushBtn.disabled = selectedCount === 0 || ghState.busy;
+}
+
+async function executeGhPull() {
+  const repo = getGhRepoFull();
+  const branch = getGhBranch();
+  if (!repo || !repo.includes('/')) {
+    setGhStatus('リポジトリを指定してください．', 'err');
+    return;
+  }
+  const selectedItems = ghState.treeItems.filter((item) => ghState.selectedPullPaths.has(item.path));
+  if (!selectedItems.length) return;
+
+  const [owner, name] = repo.split('/');
+  ghState.busy = true;
+  ghExecPullBtn.disabled = true;
+  ghExecPushBtn.disabled = true;
+
+  try {
+    const stripCommon = ghStripCommonChk.checked;
+    const commonPrefix = stripCommon ? computeCommonDirPrefix(selectedItems.map((i) => i.path)) : '';
+    const dec = new TextDecoder('utf-8');
+    let done = 0;
+
+    setGhStatus(`${selectedItems.length}件のファイルをダウンロード中 (0/${selectedItems.length})...`);
+
+    const loaded = await runWithConcurrency(selectedItems, 5, async (item) => {
+      const blob = await ghApiFetch(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/git/blobs/${encodeURIComponent(item.sha)}`);
+      const bytes = base64ToBytes(blob.content || '');
+      let relPath = item.path;
+      if (commonPrefix && relPath.startsWith(commonPrefix + '/')) {
+        relPath = relPath.slice(commonPrefix.length + 1);
+      }
+      relPath = sanitizePath(relPath) || item.path;
+      const content = isTextFile(relPath) ? dec.decode(bytes) : bytes;
+      done++;
+      setGhStatus(`${selectedItems.length}件のファイルをダウンロード中 (${done}/${selectedItems.length})...`);
+      return { path: relPath, content };
+    });
+
+    const mode = ghPullModeSelect.value;
+    if (mode === 'replace') {
+      // Pick best entrypoint: main.tex > first .tex with \documentclass > first .tex > first file
+      let detectedMain = loaded.find((f) => f.path.toLowerCase() === 'main.tex')?.path;
+      if (!detectedMain) {
+        detectedMain = loaded.find((f) => f.path.toLowerCase().endsWith('.tex') && typeof f.content === 'string' && /\\documentclass\b/.test(f.content))?.path;
+      }
+      if (!detectedMain) {
+        detectedMain = loaded.find((f) => f.path.toLowerCase().endsWith('.tex'))?.path;
+      }
+      if (!detectedMain && loaded.length) detectedMain = loaded[0].path;
+      loadProject(loaded, detectedMain || 'main.tex');
+    } else {
+      syncEditorToState();
+      let firstTex = null;
+      for (const f of loaded) {
+        const kind = typeof f.content === 'string' ? 'text' : 'binary';
+        projectFiles.set(f.path, { path: f.path, kind, content: f.content });
+        if (!firstTex && f.path.toLowerCase().endsWith('.tex')) firstTex = f.path;
+      }
+      renderFileList();
+      if (firstTex && projectFiles.has(firstTex)) {
+        openFileInEditor(firstTex, true);
+      } else {
+        openFileInEditor(activeFile, true);
+      }
+      refreshSymbols();
+    }
+
+    // Remember baseDir for Push
+    if (stripCommon) {
+      ghPushDirInput.value = commonPrefix;
+    } else {
+      ghPushDirInput.value = '';
+    }
+    ghState.selectedPushPaths = new Set(Array.from(projectFiles.keys()));
+    saveGhConfig();
+    updateGhHeaderBadge();
+
+    const baseInfo = commonPrefix ? `（基準パス: ${commonPrefix}/）` : '';
+    setGhStatus(`${repo}@${branch}から${loaded.length}件を読み込みました${baseInfo}．`, 'ok');
+    logOutput.textContent = `[GitHub Pull] ${repo}@${branch} から ${loaded.length}件を読み込みました${baseInfo}．\n主ファイル: ${mainFile}`;
+  } catch (err) {
+    setGhStatus(`読込に失敗しました: ${err.message || err}`, 'err');
+  } finally {
+    ghState.busy = false;
+    updateGhPullSummary();
+    renderGhPushList();
+  }
+}
+
+async function executeGhPush() {
+  syncEditorToState();
+  const repo = getGhRepoFull();
+  const branch = getGhBranch();
+  if (!repo || !repo.includes('/')) {
+    setGhStatus('リポジトリを指定してください．', 'err');
+    return;
+  }
+
+  const commitMsg = ghCommitMsgInput.value.trim() || 'Update LaTeX files via Browser TeX Studio';
+  const enc = new TextEncoder();
+  const toPush = [];
+
+  for (const p of ghState.selectedPushPaths) {
+    const f = projectFiles.get(p);
+    if (!f) continue;
+    const remotePath = sanitizePath(getPushRemotePath(p));
+    if (!remotePath) continue;
+    const bytes = f.kind === 'text' ? enc.encode(f.content) : f.content;
+    toPush.push({ remotePath, bytes });
+  }
+
+  if (ghIncludePdfChk.checked && currentPdfBytes && currentPdfBytes.byteLength > 0) {
+    const pdfRel = mainFile.replace(/\.tex$/i, '') + '.pdf';
+    const remotePdf = sanitizePath(getPushRemotePath(pdfRel));
+    if (remotePdf) toPush.push({ remotePath: remotePdf, bytes: currentPdfBytes });
+  }
+
+  if (!toPush.length) {
+    setGhStatus('Push対象のファイルを1件以上選択してください．', 'err');
+    return;
+  }
+
+  const [owner, name] = repo.split('/');
+  ghState.busy = true;
+  ghExecPullBtn.disabled = true;
+  ghExecPushBtn.disabled = true;
+
+  try {
+    setGhStatus(`${repo} (${branch}) の最新コミットを取得中...`);
+    const refData = await ghApiFetch(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/git/ref/heads/${encodeURIComponent(branch)}`);
+    const headSha = refData.object.sha;
+
+    const headCommit = await ghApiFetch(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/git/commits/${encodeURIComponent(headSha)}`);
+    const baseTreeSha = headCommit.tree.sha;
+
+    let done = 0;
+    setGhStatus(`Blobを作成中 (0/${toPush.length})...`);
+    const treeEntries = await runWithConcurrency(toPush, 4, async (item) => {
+      const b64 = bytesToBase64(item.bytes);
+      const blobRes = await ghApiFetch(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/git/blobs`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: b64, encoding: 'base64' }),
+      });
+      done++;
+      setGhStatus(`Blobを作成中 (${done}/${toPush.length})...`);
+      return { path: item.remotePath, mode: '100644', type: 'blob', sha: blobRes.sha };
+    });
+
+    setGhStatus('Gitツリーおよびコミットを作成中...');
+    const newTree = await ghApiFetch(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/git/trees`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ base_tree: baseTreeSha, tree: treeEntries }),
+    });
+
+    const newCommit = await ghApiFetch(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/git/commits`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message: commitMsg,
+        tree: newTree.sha,
+        parents: [headSha],
+      }),
+    });
+
+    await ghApiFetch(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/git/refs/heads/${encodeURIComponent(branch)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sha: newCommit.sha, force: false }),
+    });
+
+    saveGhConfig();
+    updateGhHeaderBadge();
+    const shortSha = newCommit.sha.slice(0, 7);
+    const commitUrl = `https://github.com/${owner}/${name}/commit/${newCommit.sha}`;
+    setGhStatus(
+      `Push完了（${toPush.length}件・1コミット）: <a href="${escapeHtml(commitUrl)}" target="_blank" rel="noopener">${escapeHtml(repo)}@${escapeHtml(branch)} (${shortSha})</a>`,
+      'ok',
+      true
+    );
+    logOutput.textContent = `[GitHub Push] ${repo}@${branch} へ ${toPush.length}件をPushしました (${shortSha}): ${commitMsg}`;
+    // Refresh Pull tree in background so it stays in sync
+    ghFetchTree().catch(() => {});
+  } catch (err) {
+    setGhStatus(`Pushに失敗しました: ${err.message || err}`, 'err');
+  } finally {
+    ghState.busy = false;
+    updateGhPullSummary();
+    renderGhPushList();
+  }
+}
+
+function openGhModal(defaultTab = 'pull') {
+  syncEditorToState();
+  ghBackdrop.classList.add('open');
+  switchGhTab(defaultTab);
+  const cfg = loadGhConfig();
+  if (cfg) {
+    if (cfg.token && !ghTokenInput.value) ghTokenInput.value = cfg.token;
+    if (cfg.pushDir && !ghPushDirInput.value) ghPushDirInput.value = cfg.pushDir;
+    if (ghTokenInput.value.trim() && ghState.lastFetchedToken !== ghTokenInput.value.trim()) {
+      ghConnectAndFetchRepos(cfg.repo || '', cfg.branch || '');
+    }
+  }
+  renderGhPushList();
+}
+
+function closeGhModal() {
+  ghBackdrop.classList.remove('open');
+}
+
+function switchGhTab(tab) {
+  const isPull = tab === 'pull';
+  ghTabPull.classList.toggle('active', isPull);
+  ghTabPush.classList.toggle('active', !isPull);
+  ghPanelPull.classList.toggle('active', isPull);
+  ghPanelPush.classList.toggle('active', !isPull);
+  if (!isPull) renderGhPushList();
+}
+
+githubBtn.addEventListener('click', () => openGhModal('pull'));
+ghCloseBtn.addEventListener('click', closeGhModal);
+ghFooterCloseBtn.addEventListener('click', closeGhModal);
+ghBackdrop.addEventListener('click', (e) => {
+  if (e.target === ghBackdrop) closeGhModal();
+});
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && ghBackdrop.classList.contains('open')) closeGhModal();
+});
+
+ghToggleTokenBtn.addEventListener('click', () => {
+  const hidden = ghTokenInput.type === 'password';
+  ghTokenInput.type = hidden ? 'text' : 'password';
+  ghToggleTokenBtn.textContent = hidden ? '隠す' : '表示';
+});
+
+let ghTokenDebounce = null;
+ghTokenInput.addEventListener('input', () => {
+  saveGhConfig();
+  clearTimeout(ghTokenDebounce);
+  const v = ghTokenInput.value.trim();
+  if (v.length >= 20) {
+    ghTokenDebounce = setTimeout(() => {
+      if (v !== ghState.lastFetchedToken) ghConnectAndFetchRepos();
+    }, 500);
+  }
+});
+ghConnectBtn.addEventListener('click', () => ghConnectAndFetchRepos());
+ghSaveTokenChk.addEventListener('change', saveGhConfig);
+ghClearTokenBtn.addEventListener('click', () => {
+  ghTokenInput.value = '';
+  ghRepoManual.value = '';
+  ghPushDirInput.value = '';
+  ghRepoSelect.innerHTML = '<option value="">トークンを入力すると一覧を取得します</option>';
+  ghBranchSelect.innerHTML = '<option value="main">main</option>';
+  ghState.user = null;
+  ghState.repos = [];
+  ghState.treeItems = [];
+  ghState.selectedPullPaths.clear();
+  ghState.lastFetchedToken = '';
+  ghUserBadge.classList.remove('visible');
+  try { localStorage.removeItem(GH_STORAGE_KEY); } catch (_) {}
+  renderGhPullTree();
+  updateGhHeaderBadge();
+  setGhStatus('保存されていたトークンと接続情報を消去しました．');
+});
+
+ghRepoSelect.addEventListener('change', () => {
+  ghRepoManual.value = '';
+  saveGhConfig();
+  ghFetchBranches();
+});
+let ghRepoManualDebounce = null;
+ghRepoManual.addEventListener('input', () => {
+  clearTimeout(ghRepoManualDebounce);
+  const v = getGhRepoFull();
+  if (v.includes('/')) {
+    ghRepoManualDebounce = setTimeout(() => {
+      saveGhConfig();
+      ghFetchBranches();
+    }, 600);
+  }
+});
+ghBranchSelect.addEventListener('change', () => {
+  saveGhConfig();
+  ghFetchTree();
+});
+
+ghTabPull.addEventListener('click', () => switchGhTab('pull'));
+ghTabPush.addEventListener('click', () => switchGhTab('push'));
+ghTreeFilter.addEventListener('input', renderGhPullTree);
+ghTexOnlyChk.addEventListener('change', renderGhPullTree);
+ghReloadTreeBtn.addEventListener('click', ghFetchTree);
+ghPullSelectAllBtn.addEventListener('click', () => {
+  for (const item of getFilteredTreeItems()) ghState.selectedPullPaths.add(item.path);
+  renderGhPullTree();
+});
+ghPullClearAllBtn.addEventListener('click', () => {
+  for (const item of getFilteredTreeItems()) ghState.selectedPullPaths.delete(item.path);
+  renderGhPullTree();
+});
+ghExecPullBtn.addEventListener('click', executeGhPull);
+
+ghPushDirInput.addEventListener('input', () => {
+  saveGhConfig();
+  renderGhPushList();
+});
+ghIncludePdfChk.addEventListener('change', renderGhPushList);
+ghPushSelectAllBtn.addEventListener('click', () => {
+  for (const p of projectFiles.keys()) ghState.selectedPushPaths.add(p);
+  renderGhPushList();
+});
+ghPushActiveOnlyBtn.addEventListener('click', () => {
+  ghState.selectedPushPaths.clear();
+  if (projectFiles.has(activeFile)) ghState.selectedPushPaths.add(activeFile);
+  renderGhPushList();
+});
+ghPushClearAllBtn.addEventListener('click', () => {
+  ghState.selectedPushPaths.clear();
+  renderGhPushList();
+});
+ghExecPushBtn.addEventListener('click', executeGhPush);
+
+// Restore saved badge state on boot (without auto-hitting network until modal opens)
+(() => {
+  const cfg = loadGhConfig();
+  if (cfg && cfg.token && cfg.repo) {
+    githubBtn.title = `GitHub連携（保存済: ${cfg.repo}@${cfg.branch || 'main'}）`;
+  }
+})();
 
 // Initialize default project
 loadProject([{ path: 'main.tex', content: TEMPLATES.uplatex_physics }], 'main.tex');
