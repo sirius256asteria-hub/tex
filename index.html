@@ -487,10 +487,12 @@
             <select id="projectSelect" class="project-select" title="プロジェクト切替"></select>
             <div class="project-actions">
               <button id="newProjectBtn" class="icon-btn" title="新規プロジェクト作成">＋新PJ</button>
+              <button id="importZipProjBtn" class="icon-btn" title="ZIPから直接新規プロジェクトを作成">ZIP新PJ</button>
               <button id="dupProjectBtn" class="icon-btn" title="現在のプロジェクトを複製">複製</button>
               <button id="renProjectBtn" class="icon-btn" title="プロジェクト名を変更">名変</button>
               <button id="delProjectBtn" class="icon-btn del" title="現在のプロジェクトを削除">削除</button>
             </div>
+            <input id="zipProjInput" type="file" accept=".zip,application/zip" hidden />
           </div>
           <div class="sidebar-header">
             <span>ファイル (<span id="fileCount">1</span>)</span>
@@ -3526,6 +3528,8 @@ const PROJ_ACTIVE_KEY = 'bts_active_project_id';
 const projectSelect = document.getElementById('projectSelect');
 const projectSaveState = document.getElementById('projectSaveState');
 const newProjectBtn = document.getElementById('newProjectBtn');
+const importZipProjBtn = document.getElementById('importZipProjBtn');
+const zipProjInput = document.getElementById('zipProjInput');
 const dupProjectBtn = document.getElementById('dupProjectBtn');
 const renProjectBtn = document.getElementById('renProjectBtn');
 const delProjectBtn = document.getElementById('delProjectBtn');
@@ -3702,6 +3706,76 @@ newProjectBtn.addEventListener('click', async () => {
   projectsList.push(proj);
   try { await idbPutProject(proj); } catch (_) {}
   await switchToProject(proj.id);
+});
+
+async function createProjectFromZipFile(file) {
+  const buf = await file.arrayBuffer();
+  const entries = await extractZipFile(buf);
+  if (!entries.length) {
+    alert('ZIP内に読み込めるファイルが見つかりませんでした．');
+    return;
+  }
+  const dec = new TextDecoder('utf-8');
+  const loadedFiles = entries.map((item) => {
+    if (isTextFile(item.path)) {
+      return { path: item.path, kind: 'text', content: dec.decode(item.bytes) };
+    }
+    return { path: item.path, kind: 'binary', content: item.bytes };
+  });
+
+  // Auto-detect main .tex file
+  let detectedMain = loadedFiles.find((f) => f.path.toLowerCase() === 'main.tex')?.path;
+  if (!detectedMain) {
+    detectedMain = loadedFiles.find((f) => f.path.toLowerCase().endsWith('.tex') && f.kind === 'text' && /\\documentclass\b/.test(f.content))?.path;
+  }
+  if (!detectedMain) {
+    detectedMain = loadedFiles.find((f) => f.path.toLowerCase().endsWith('.tex'))?.path;
+  }
+  if (!detectedMain) detectedMain = loadedFiles[0].path;
+
+  // Auto-detect engine from main file
+  const mainObj = loadedFiles.find((f) => f.path === detectedMain);
+  let detectedEngine = 'uplatex';
+  if (mainObj && mainObj.kind === 'text' && /\\documentclass(?:\[[^\]]*\])?\{ltj|\\usepackage(?:\[[^\]]*\])?\{luatexja|\blualatex\b/i.test(mainObj.content)) {
+    detectedEngine = 'lualatex';
+  }
+
+  // Derive unique project name from ZIP filename
+  const baseName = file.name.replace(/\.zip$/i, '').trim() || `ZIPプロジェクト ${projectsList.length + 1}`;
+  let projName = baseName;
+  let suffix = 2;
+  while (projectsList.some((p) => p.name === projName)) {
+    projName = `${baseName} (${suffix++})`;
+  }
+
+  await saveActiveProjectNow();
+  const proj = {
+    id: makeProjectId(),
+    name: projName,
+    engine: detectedEngine,
+    mainFile: detectedMain,
+    activeFile: detectedMain,
+    updatedAt: Date.now(),
+    files: loadedFiles,
+  };
+  projectsList.push(proj);
+  try { await idbPutProject(proj); } catch (_) {}
+  await switchToProject(proj.id);
+  logOutput.textContent = `[ZIP新PJ] 「${projName}」を作成しました（${loadedFiles.length}ファイル / 主ファイル: ${detectedMain} / エンジン: ${detectedEngine}）．`;
+}
+
+importZipProjBtn.addEventListener('click', () => {
+  zipProjInput.click();
+});
+zipProjInput.addEventListener('change', async () => {
+  const file = zipProjInput.files && zipProjInput.files[0];
+  zipProjInput.value = '';
+  if (!file) return;
+  try {
+    await createProjectFromZipFile(file);
+  } catch (err) {
+    alert(`ZIPからの新規プロジェクト作成に失敗しました: ${err.message || err}`);
+  }
 });
 
 dupProjectBtn.addEventListener('click', async () => {
