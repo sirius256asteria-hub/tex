@@ -128,6 +128,25 @@
   }
   .file-sidebar.hidden { display: none; }
   .file-sidebar.dragover { outline: 2px dashed var(--accent); outline-offset: -3px; background: #161d2e; }
+  .project-box {
+    padding: 7px 8px; border-bottom: 1px solid var(--border); background: #141824;
+    display: flex; flex-direction: column; gap: 5px; flex-shrink: 0;
+  }
+  .project-box-label {
+    font-size: 10.5px; color: var(--muted); font-weight: 600;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .project-select {
+    width: 100%; background: var(--panel-2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 5px;
+    padding: 4px 6px; font-size: 12px; font-family: inherit; outline: none;
+  }
+  .project-select:focus { border-color: var(--accent); }
+  .project-actions {
+    display: flex; gap: 4px; flex-wrap: wrap;
+  }
+  .project-actions .icon-btn { flex: 1 1 auto; text-align: center; padding: 2px 4px; font-size: 10.5px; }
+  .project-actions .icon-btn.del:hover { color: var(--err); border-color: rgba(248,113,113,0.45); }
   .sidebar-header {
     display: flex; align-items: center; justify-content: space-between; gap: 4px;
     padding: 6px 8px; font-size: 11.5px; color: var(--muted);
@@ -434,8 +453,8 @@
         <option value="lualatex">LuaLaTeX（LuaTeX-ja）</option>
       </select>
       <select id="passesSelect" title="コンパイル回数">
-        <option value="1" selected>1パス</option>
-        <option value="2">2パス（相互参照）</option>
+        <option value="1">1パス（高速）</option>
+        <option value="2" selected>2パス（相互参照）</option>
       </select>
       <select id="templateSelect" title="テンプレート読込">
         <option value="uplatex_physics">テンプレート: 収録パッケージ一覧・動作確認（upLaTeX）</option>
@@ -460,6 +479,19 @@
     <section id="leftPane" class="left-pane">
       <div class="editor-area">
         <aside id="fileSidebar" class="file-sidebar">
+          <div class="project-box">
+            <div class="project-box-label">
+              <span>プロジェクト</span>
+              <span id="projectSaveState" style="font-weight:400;font-size:10px;">自動保存</span>
+            </div>
+            <select id="projectSelect" class="project-select" title="プロジェクト切替"></select>
+            <div class="project-actions">
+              <button id="newProjectBtn" class="icon-btn" title="新規プロジェクト作成">＋新PJ</button>
+              <button id="dupProjectBtn" class="icon-btn" title="現在のプロジェクトを複製">複製</button>
+              <button id="renProjectBtn" class="icon-btn" title="プロジェクト名を変更">名変</button>
+              <button id="delProjectBtn" class="icon-btn del" title="現在のプロジェクトを削除">削除</button>
+            </div>
+          </div>
           <div class="sidebar-header">
             <span>ファイル (<span id="fileCount">1</span>)</span>
             <div class="sidebar-actions">
@@ -1514,6 +1546,7 @@ function openFileInEditor(path, skipSync = false) {
 }
 
 function renderFileList() {
+  if (typeof scheduleProjectSave === 'function') scheduleProjectSave();
   const entries = Array.from(projectFiles.values()).sort((a, b) => {
     if (a.path === mainFile) return -1;
     if (b.path === mainFile) return 1;
@@ -1901,6 +1934,7 @@ function updateDiagnosticsNow() {
 
 function onEditorMutated() {
   updateLineNumbers();
+  scheduleProjectSave();
   syncEditorToState();
   clearTimeout(lintTimer);
   lintTimer = setTimeout(updateDiagnosticsNow, 180);
@@ -3482,8 +3516,277 @@ ghExecPushBtn.addEventListener('click', executeGhPush);
   }
 })();
 
-// Initialize default project
-loadProject([{ path: 'main.tex', content: TEMPLATES.uplatex_physics }], 'main.tex');
+// ---------------------------------------------------------------------------
+// Multi-Project Manager (IndexedDB Persistence + Sidebar Switcher)
+// ---------------------------------------------------------------------------
+const PROJ_DB_NAME = 'bts_projects_v1';
+const PROJ_STORE = 'projects';
+const PROJ_ACTIVE_KEY = 'bts_active_project_id';
+
+const projectSelect = document.getElementById('projectSelect');
+const projectSaveState = document.getElementById('projectSaveState');
+const newProjectBtn = document.getElementById('newProjectBtn');
+const dupProjectBtn = document.getElementById('dupProjectBtn');
+const renProjectBtn = document.getElementById('renProjectBtn');
+const delProjectBtn = document.getElementById('delProjectBtn');
+
+let projectsList = []; // [{ id, name, engine, mainFile, activeFile, updatedAt, files }]
+let activeProjectId = null;
+let projSaveTimer = null;
+let projBootDone = false;
+
+function openProjDb() {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') { reject(new Error('IndexedDB unavailable')); return; }
+    const req = indexedDB.open(PROJ_DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(PROJ_STORE)) {
+        db.createObjectStore(PROJ_STORE, { keyPath: 'id' });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function idbLoadAllProjects() {
+  const db = await openProjDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(PROJ_STORE, 'readonly');
+    const req = tx.objectStore(PROJ_STORE).getAll();
+    req.onsuccess = () => resolve(req.result || []);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function idbPutProject(proj) {
+  const db = await openProjDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(PROJ_STORE, 'readwrite');
+    tx.objectStore(PROJ_STORE).put(proj);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function idbDeleteProject(id) {
+  const db = await openProjDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(PROJ_STORE, 'readwrite');
+    tx.objectStore(PROJ_STORE).delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+function makeProjectId() {
+  return 'proj_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+}
+
+function snapshotCurrentProject() {
+  syncEditorToState();
+  const existing = projectsList.find((p) => p.id === activeProjectId);
+  const name = existing ? existing.name : 'デフォルト文書';
+  const files = Array.from(projectFiles.values()).map((f) => ({
+    path: f.path,
+    kind: f.kind,
+    content: f.kind === 'binary' ? new Uint8Array(f.content) : String(f.content),
+  }));
+  return {
+    id: activeProjectId || makeProjectId(),
+    name,
+    engine: engineSelect.value || 'uplatex',
+    mainFile,
+    activeFile,
+    updatedAt: Date.now(),
+    files,
+  };
+}
+
+function renderProjectSelect() {
+  projectSelect.innerHTML = '';
+  const sorted = projectsList.slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  for (const p of sorted) {
+    const opt = document.createElement('option');
+    opt.value = p.id;
+    const cnt = Array.isArray(p.files) ? p.files.length : 0;
+    opt.textContent = `${p.name} (${cnt})`;
+    if (p.id === activeProjectId) opt.selected = true;
+    projectSelect.appendChild(opt);
+  }
+  delProjectBtn.disabled = projectsList.length <= 1;
+}
+
+async function saveActiveProjectNow() {
+  if (!projBootDone || !activeProjectId) return;
+  clearTimeout(projSaveTimer);
+  projSaveTimer = null;
+  const snap = snapshotCurrentProject();
+  const idx = projectsList.findIndex((p) => p.id === snap.id);
+  if (idx >= 0) projectsList[idx] = snap;
+  else projectsList.push(snap);
+  try {
+    await idbPutProject(snap);
+    try { localStorage.setItem(PROJ_ACTIVE_KEY, snap.id); } catch (_) {}
+    projectSaveState.textContent = '保存済';
+    renderProjectSelect();
+  } catch (_) {
+    projectSaveState.textContent = '未保存';
+  }
+}
+
+function scheduleProjectSave() {
+  if (!projBootDone || !activeProjectId) return;
+  projectSaveState.textContent = '編集中...';
+  clearTimeout(projSaveTimer);
+  projSaveTimer = setTimeout(() => { saveActiveProjectNow(); }, 450);
+}
+
+async function switchToProject(id) {
+  const target = projectsList.find((p) => p.id === id);
+  if (!target) return;
+  if (activeProjectId && activeProjectId !== id) {
+    await saveActiveProjectNow();
+  }
+  activeProjectId = target.id;
+  try { localStorage.setItem(PROJ_ACTIVE_KEY, activeProjectId); } catch (_) {}
+  if (target.engine && (target.engine === 'uplatex' || target.engine === 'lualatex')) {
+    engineSelect.value = target.engine;
+  }
+  const filesArr = (target.files && target.files.length)
+    ? target.files
+    : [{ path: 'main.tex', content: TEMPLATES.uplatex_physics }];
+  loadProject(filesArr, target.mainFile || 'main.tex');
+  if (target.activeFile && projectFiles.has(target.activeFile)) {
+    openFileInEditor(target.activeFile, true);
+  }
+  renderProjectSelect();
+  projectSaveState.textContent = '保存済';
+}
+
+projectSelect.addEventListener('change', () => {
+  const nextId = projectSelect.value;
+  if (nextId && nextId !== activeProjectId) switchToProject(nextId);
+});
+
+engineSelect.addEventListener('change', () => {
+  scheduleProjectSave();
+});
+
+newProjectBtn.addEventListener('click', async () => {
+  const name = prompt('新規プロジェクト名を入力してください:', `新規プロジェクト ${projectsList.length + 1}`);
+  if (!name || !name.trim()) return;
+  await saveActiveProjectNow();
+  const starter = String.raw`\documentclass[uplatex,dvipdfmx,a4paper,10pt]{jsarticle}
+\usepackage[pxjahyper]{acmast}
+\title{` + name.trim() + String.raw`}
+\author{}
+\date{\today}
+\begin{document}
+\maketitle
+
+\section{はじめに}
+ここに本文を入力する．
+\end{document}
+`;
+  const proj = {
+    id: makeProjectId(),
+    name: name.trim(),
+    engine: engineSelect.value || 'uplatex',
+    mainFile: 'main.tex',
+    activeFile: 'main.tex',
+    updatedAt: Date.now(),
+    files: [{ path: 'main.tex', kind: 'text', content: starter }],
+  };
+  projectsList.push(proj);
+  try { await idbPutProject(proj); } catch (_) {}
+  await switchToProject(proj.id);
+});
+
+dupProjectBtn.addEventListener('click', async () => {
+  await saveActiveProjectNow();
+  const cur = projectsList.find((p) => p.id === activeProjectId);
+  if (!cur) return;
+  const name = prompt('複製先のプロジェクト名を入力してください:', `${cur.name} (コピー)`);
+  if (!name || !name.trim()) return;
+  const copy = {
+    id: makeProjectId(),
+    name: name.trim(),
+    engine: cur.engine,
+    mainFile: cur.mainFile,
+    activeFile: cur.activeFile,
+    updatedAt: Date.now(),
+    files: cur.files.map((f) => ({
+      path: f.path,
+      kind: f.kind,
+      content: f.kind === 'binary' ? new Uint8Array(f.content) : String(f.content),
+    })),
+  };
+  projectsList.push(copy);
+  try { await idbPutProject(copy); } catch (_) {}
+  await switchToProject(copy.id);
+});
+
+renProjectBtn.addEventListener('click', async () => {
+  const cur = projectsList.find((p) => p.id === activeProjectId);
+  if (!cur) return;
+  const name = prompt('新しいプロジェクト名を入力してください:', cur.name);
+  if (!name || !name.trim() || name.trim() === cur.name) return;
+  cur.name = name.trim();
+  cur.updatedAt = Date.now();
+  await saveActiveProjectNow();
+});
+
+delProjectBtn.addEventListener('click', async () => {
+  if (projectsList.length <= 1) return;
+  const cur = projectsList.find((p) => p.id === activeProjectId);
+  if (!cur) return;
+  if (!confirm(`プロジェクト「${cur.name}」を削除しますか？\n（この操作は取り消せません）`)) return;
+  projectsList = projectsList.filter((p) => p.id !== cur.id);
+  try { await idbDeleteProject(cur.id); } catch (_) {}
+  const next = projectsList.slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+  activeProjectId = null;
+  if (next) await switchToProject(next.id);
+});
+
+window.addEventListener('pagehide', () => { saveActiveProjectNow(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') saveActiveProjectNow();
+});
+
+// Boot: load projects from IndexedDB or create initial default project
+(async () => {
+  try {
+    const saved = await idbLoadAllProjects();
+    if (saved && saved.length > 0) {
+      projectsList = saved;
+      let savedActive = null;
+      try { savedActive = localStorage.getItem(PROJ_ACTIVE_KEY); } catch (_) {}
+      const pick = projectsList.find((p) => p.id === savedActive)
+        || projectsList.slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+      projBootDone = true;
+      await switchToProject(pick.id);
+      return;
+    }
+  } catch (_) {}
+
+  const initProj = {
+    id: makeProjectId(),
+    name: 'デフォルト文書',
+    engine: 'uplatex',
+    mainFile: 'main.tex',
+    activeFile: 'main.tex',
+    updatedAt: Date.now(),
+    files: [{ path: 'main.tex', kind: 'text', content: TEMPLATES.uplatex_physics }],
+  };
+  projectsList = [initProj];
+  activeProjectId = initProj.id;
+  loadProject(initProj.files, 'main.tex');
+  projBootDone = true;
+  renderProjectSelect();
+  saveActiveProjectNow();
+})();
 worker.postMessage({ type: 'status' });
 window.__triggerCompile = runCompile;
 </script>
