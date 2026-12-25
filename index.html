@@ -304,7 +304,7 @@
   .overlay-stage { font-size: 14px; font-weight: 600; color: var(--text); }
   .overlay-detail { font-size: 12px; color: var(--muted); }
 </style>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" defer></script>
 </head>
 <body>
 <div class="app">
@@ -2070,9 +2070,18 @@ async function renderPdfAllPages(pdfBytes, kbLabel, engineName, mainName) {
   }
 
   try {
-    window.pdfjsLib.GlobalWorkerOptions.workerSrc =
-      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-    const loadingTask = window.pdfjsLib.getDocument({ data: pdfBytes.slice() });
+    const PDFJS_CDN = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174';
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = `${PDFJS_CDN}/build/pdf.worker.min.js`;
+    if (currentPdfDoc) {
+      currentPdfDoc.destroy().catch(() => {});
+      currentPdfDoc = null;
+    }
+    const loadingTask = window.pdfjsLib.getDocument({
+      data: pdfBytes.slice(),
+      cMapUrl: `${PDFJS_CDN}/cmaps/`,
+      cMapPacked: true,
+      standardFontDataUrl: `${PDFJS_CDN}/standard_fonts/`,
+    });
     const doc = await loadingTask.promise;
     if (seq !== pdfRenderSeq) return;
     currentPdfDoc = doc;
