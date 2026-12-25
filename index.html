@@ -481,6 +481,7 @@
             <span id="activeFileLabel" class="pane-title">main.tex</span>
             <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
               <span id="timingText"></span>
+              <button id="acTriggerBtn" class="icon-btn" title="コマンド・環境・参照候補を表示 (Ctrl+Space)">✦ 候補</button>
               <button id="toggleWrapBtn" class="icon-btn active" title="行の折り返し（Word Wrap）を切替">折返: ON</button>
               <button id="downloadCurrentBtn" class="icon-btn" title="編集中のファイルを保存">保存</button>
             </div>
@@ -1354,6 +1355,12 @@ function updateLineNumbers() {
   if (!lnRafId) lnRafId = requestAnimationFrame(updateLineNumbersNow);
 }
 
+const acTriggerBtn = document.getElementById('acTriggerBtn');
+acTriggerBtn.addEventListener('click', () => {
+  editor.focus();
+  refreshSymbols();
+  triggerAutocomplete();
+});
 toggleWrapBtn.addEventListener('click', () => {
   wordWrapEnabled = !wordWrapEnabled;
   try { localStorage.setItem('bts_word_wrap', wordWrapEnabled ? '1' : '0'); } catch (_) {}
@@ -1904,28 +1911,80 @@ function onEditorMutated() {
 // ---------------------------------------------------------------------------
 // Zero-dependency ZIP Reader & Writer
 // ---------------------------------------------------------------------------
+function readUint64LE(view, offset) {
+  const lo = view.getUint32(offset, true);
+  const hi = view.getUint32(offset + 4, true);
+  return hi * 4294967296 + lo;
+}
+
+function decodeZipFilename(nameBytes, isUtf8Flag) {
+  const utf8Strict = new TextDecoder('utf-8', { fatal: true });
+  try {
+    return utf8Strict.decode(nameBytes);
+  } catch (_) {
+    if (!isUtf8Flag) {
+      try {
+        return new TextDecoder('shift_jis').decode(nameBytes);
+      } catch (_) {}
+    }
+    return new TextDecoder('utf-8').decode(nameBytes);
+  }
+}
+
 async function extractZipFile(arrayBuffer) {
   const bytes = new Uint8Array(arrayBuffer);
   const view = new DataView(arrayBuffer);
-  const dec = new TextDecoder();
   let eocd = -1;
   for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65558); i--) {
     if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
   }
   if (eocd < 0) throw new Error('有効なZIPアーカイブではありません');
-  const cdCount = view.getUint16(eocd + 10, true);
+
+  let cdCount = view.getUint16(eocd + 10, true);
   let off = view.getUint32(eocd + 16, true);
+
+  // Support ZIP64 EOCD Locator (0x07064b50) & ZIP64 EOCD (0x06064b50)
+  if ((cdCount === 0xffff || off === 0xffffffff) && eocd >= 20 && view.getUint32(eocd - 20, true) === 0x07064b50) {
+    const z64Off = readUint64LE(view, eocd - 12);
+    if (z64Off + 56 <= bytes.length && view.getUint32(z64Off, true) === 0x06064b50) {
+      cdCount = readUint64LE(view, z64Off + 32);
+      off = readUint64LE(view, z64Off + 48);
+    }
+  }
+
   const extracted = [];
 
   for (let n = 0; n < cdCount; n++) {
-    if (view.getUint32(off, true) !== 0x02014b50) break;
+    if (off + 46 > bytes.length || view.getUint32(off, true) !== 0x02014b50) break;
+    const flags = view.getUint16(off + 8, true);
     const method = view.getUint16(off + 10, true);
-    const compSize = view.getUint32(off + 20, true);
+    let compSize = view.getUint32(off + 20, true);
+    let uncompSize = view.getUint32(off + 24, true);
     const nameLen = view.getUint16(off + 28, true);
     const extraLen = view.getUint16(off + 30, true);
     const commentLen = view.getUint16(off + 32, true);
-    const localOff = view.getUint32(off + 42, true);
-    const name = dec.decode(bytes.subarray(off + 46, off + 46 + nameLen));
+    let localOff = view.getUint32(off + 42, true);
+    const nameBytes = bytes.subarray(off + 46, off + 46 + nameLen);
+    const name = decodeZipFilename(nameBytes, Boolean(flags & 0x0800));
+
+    // Parse ZIP64 Extra Field (0x0001) when 32-bit fields are 0xffffffff
+    if (uncompSize === 0xffffffff || compSize === 0xffffffff || localOff === 0xffffffff) {
+      let ex = off + 46 + nameLen;
+      const exEnd = ex + extraLen;
+      while (ex + 4 <= exEnd) {
+        const hdrId = view.getUint16(ex, true);
+        const hdrSz = view.getUint16(ex + 2, true);
+        let p = ex + 4;
+        if (hdrId === 0x0001) {
+          if (uncompSize === 0xffffffff && p + 8 <= ex + 4 + hdrSz) { uncompSize = readUint64LE(view, p); p += 8; }
+          if (compSize === 0xffffffff && p + 8 <= ex + 4 + hdrSz) { compSize = readUint64LE(view, p); p += 8; }
+          if (localOff === 0xffffffff && p + 8 <= ex + 4 + hdrSz) { localOff = readUint64LE(view, p); p += 8; }
+          break;
+        }
+        ex += 4 + hdrSz;
+      }
+    }
+
     off += 46 + nameLen + extraLen + commentLen;
 
     if (name.endsWith('/') || name.startsWith('__MACOSX/') || name.endsWith('.DS_Store')) continue;
