@@ -1,0 +1,81 @@
+{
+  "version": "tl2026-static-v1",
+  "assets": {
+    "busytex.wasm": {
+      "chunks": [
+        "busytex.wasm.gz"
+      ],
+      "transferBytes": 12597166,
+      "rawBytes": 32507525,
+      "gzip": true,
+      "sha256": "3c1c4ba73d955de5"
+    },
+    "texlive-basic.data": {
+      "chunks": [
+        "texlive-basic.data.gz.part00",
+        "texlive-basic.data.gz.part01",
+        "texlive-basic.data.gz.part02",
+        "texlive-basic.data.gz.part03"
+      ],
+      "transferBytes": 65704390,
+      "rawBytes": 92785062,
+      "gzip": true,
+      "sha256": "11d4c798caba9d7e"
+    },
+    "euptex.wasm": {
+      "chunks": [
+        "euptex.wasm.gz"
+      ],
+      "transferBytes": 267008,
+      "rawBytes": 748445,
+      "gzip": true,
+      "sha256": "f8442c3b1a207bab"
+    },
+    "uplatex.fmt": {
+      "chunks": [
+        "uplatex.fmt"
+      ],
+      "transferBytes": 2320200,
+      "rawBytes": 2320200,
+      "gzip": false,
+      "sha256": "4d5cd22aeb1d6514"
+    },
+    "dvipdfmx.cfg": {
+      "chunks": [
+        "dvipdfmx.cfg"
+      ],
+      "transferBytes": 8828,
+      "rawBytes": 8828,
+      "gzip": false,
+      "sha256": "01df8f6acdd51676"
+    },
+    "haranoaji-fonts.pack.gz": {
+      "chunks": [
+        "haranoaji-fonts.pack.gz.part00",
+        "haranoaji-fonts.pack.gz.part01"
+      ],
+      "transferBytes": 23487560,
+      "rawBytes": 23487560,
+      "gzip": false,
+      "sha256": "1e206dac32e69359"
+    },
+    "jp-uplatex.pack.gz": {
+      "chunks": [
+        "jp-uplatex.pack.gz"
+      ],
+      "transferBytes": 9746233,
+      "rawBytes": 9746233,
+      "gzip": false,
+      "sha256": "bc259ec78e520df9"
+    },
+    "jp-lualatex.pack.gz": {
+      "chunks": [
+        "jp-lualatex.pack.gz"
+      ],
+      "transferBytes": 507201,
+      "rawBytes": 507201,
+      "gzip": false,
+      "sha256": "247e6804ff6a9373"
+    }
+  }
+}

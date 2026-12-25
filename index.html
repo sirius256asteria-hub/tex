@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Browser TeX Studio — α Canis Majoris</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --panel: #161a23;
+    --panel-alt: #1d2230;
+    --border: #2b3245;
+    --text: #e6eaf2;
+    --muted: #9aa4b8;
+    --accent: #4f8cff;
+    --accent-hover: #3b78eb;
+    --ok: #34d399;
+    --err: #f87171;
+    --warn: #fbbf24;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic UI", "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--text); font-family: var(--sans);
+  }
+  .app {
+    display: flex; flex-direction: column; height: 100vh;
+  }
+  header {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--border);
+  }
+  .brand {
+    font-weight: 700; font-size: 15px; letter-spacing: 0.02em;
+    display: flex; align-items: center; gap: 8px; margin-right: 6px;
+  }
+  .badge {
+    font-size: 11px; padding: 2px 7px; border-radius: 999px;
+    background: rgba(79, 140, 255, 0.16); color: #8cb4ff; border: 1px solid rgba(79, 140, 255, 0.35);
+    font-weight: 600;
+  }
+  .controls {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1;
+  }
+  select, button {
+    font-family: var(--sans); font-size: 13px; border-radius: 6px;
+    border: 1px solid var(--border); background: var(--panel-alt); color: var(--text);
+    padding: 6px 10px; cursor: pointer; transition: background 0.15s, border-color 0.15s;
+  }
+  select:hover, button:hover:not(:disabled) {
+    border-color: #45506d; background: #242b3d;
+  }
+  button.primary {
+    background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600;
+    padding: 6px 14px;
+  }
+  button.primary:hover:not(:disabled) { background: var(--accent-hover); }
+  button:disabled { opacity: 0.55; cursor: not-allowed; }
+  .spacer { flex: 1; }
+  .status-pill {
+    font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px;
+  }
+  .dot {
+    width: 8px; height: 8px; border-radius: 50%; background: var(--muted);
+  }
+  .dot.ok { background: var(--ok); }
+  .dot.busy { background: var(--warn); animation: pulse 1s infinite; }
+  .dot.err { background: var(--err); }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+  main {
+    flex: 1; display: grid; grid-template-columns: 1fr 1fr; min-height: 0;
+  }
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+  }
+  .pane {
+    display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--border);
+  }
+  .pane:last-child { border-right: none; }
+  .pane-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 6px 12px; font-size: 12px; color: var(--muted);
+    background: var(--panel); border-bottom: 1px solid var(--border);
+  }
+  textarea#editor {
+    flex: 1; width: 100%; resize: none; border: none; outline: none;
+    background: #0c0e14; color: #e8ecf5; font-family: var(--mono);
+    font-size: 13.5px; line-height: 1.6; padding: 14px; tab-size: 2;
+  }
+  .log-box {
+    height: 170px; min-height: 90px; display: flex; flex-direction: column;
+    border-top: 1px solid var(--border); background: #0b0d12;
+  }
+  .log-box.collapsed { height: 30px; min-height: 30px; }
+  .log-box.collapsed pre { display: none; }
+  .log-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 4px 12px; font-size: 12px; color: var(--muted); background: var(--panel);
+    cursor: pointer; user-select: none;
+  }
+  pre#logOutput {
+    flex: 1; margin: 0; padding: 8px 12px; overflow: auto;
+    font-family: var(--mono); font-size: 11.5px; line-height: 1.45; color: #b9c3d8;
+    white-space: pre-wrap; word-break: break-word;
+  }
+
+  .preview-wrap {
+    flex: 1; position: relative; background: #1c202a; display: flex; align-items: center; justify-content: center;
+  }
+  iframe#pdfFrame {
+    width: 100%; height: 100%; border: none; background: #fff; display: none;
+  }
+  .empty-state {
+    text-align: center; color: var(--muted); max-width: 380px; padding: 24px;
+    line-height: 1.7; font-size: 13.5px;
+  }
+  .overlay {
+    position: absolute; inset: 0; background: rgba(15, 17, 23, 0.88);
+    display: none; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+    padding: 24px; z-index: 10;
+  }
+  .overlay.visible { display: flex; }
+  .progress-bar-bg {
+    width: min(360px, 85%); height: 8px; border-radius: 999px; background: #262c3d; overflow: hidden;
+  }
+  .progress-bar-fill {
+    height: 100%; width: 0%; background: var(--accent); transition: width 0.15s ease;
+  }
+  .overlay-stage { font-size: 14px; font-weight: 600; color: var(--text); }
+  .overlay-detail { font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      Browser TeX Studio
+      <span class="badge">WASM 100%</span>
+    </div>
+    <div class="controls">
+      <select id="engineSelect" title="コンパイルエンジン">
+        <option value="uplatex" selected>upLaTeX（高速・約2秒）</option>
+        <option value="lualatex">LuaLaTeX（LuaTeX-ja）</option>
+      </select>
+      <select id="passesSelect" title="コンパイル回数">
+        <option value="1" selected>1パス</option>
+        <option value="2">2パス（相互参照）</option>
+      </select>
+      <select id="templateSelect" title="テンプレート読込">
+        <option value="uplatex_physics">テンプレート: 物理・数式（upLaTeX）</option>
+        <option value="lualatex_ja">テンプレート: 日本語組版（LuaLaTeX）</option>
+        <option value="uplatex_exam">テンプレート: 演習問題（upLaTeX）</option>
+      </select>
+      <button id="compileBtn" class="primary">コンパイル (Ctrl+Enter)</button>
+      <button id="downloadPdfBtn" disabled>PDF保存</button>
+      <button id="downloadTexBtn">.tex保存</button>
+      <button id="clearCacheBtn" title="IndexedDBキャッシュを削除">キャッシュ消去</button>
+      <div class="spacer"></div>
+      <div class="status-pill">
+        <span id="statusDot" class="dot"></span>
+        <span id="statusText">待機中</span>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="pane">
+      <div class="pane-header">
+        <span>main.tex</span>
+        <span id="timingText"></span>
+      </div>
+      <textarea id="editor" spellcheck="false"></textarea>
+      <div id="logBox" class="log-box">
+        <div id="logToggle" class="log-header">
+          <span>コンパイルログ</span>
+          <span id="logCaret">▼ 折りたたむ</span>
+        </div>
+        <pre id="logOutput">準備完了．「コンパイル」を押すと初回のみWASM・TeX Live・原ノ味フォントをIndexedDBへキャッシュします．</pre>
+      </div>
+    </section>
+
+    <section class="pane">
+      <div class="pane-header">
+        <span>PDFプレビュー</span>
+        <span id="pdfMeta">未生成</span>
+      </div>
+      <div class="preview-wrap">
+        <div id="emptyState" class="empty-state">
+          右上の <strong>コンパイル</strong>（または <code>Ctrl+Enter</code>）でブラウザ内コンパイルを開始します．<br />
+          サーバ送信なし・Web Worker上のWebAssemblyのみで完結します．
+        </div>
+        <iframe id="pdfFrame" title="PDF Preview"></iframe>
+        <div id="overlay" class="overlay">
+          <div id="overlayStage" class="overlay-stage">初期化中...</div>
+          <div class="progress-bar-bg"><div id="progressFill" class="progress-bar-fill"></div></div>
+          <div id="overlayDetail" class="overlay-detail"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+const TEMPLATES = {
+  uplatex_physics: String.raw`\documentclass[uplatex,dvipdfmx]{jsarticle}
+\usepackage{amsmath,amssymb}
+\title{ブラウザ完結upLaTeXによる日本語組版}
+\author{Browser TeX Studio（TeX Live 2026 WASM）}
+\date{\today}
+\begin{document}
+\maketitle
+
+\section{概要}
+このPDFは，Web Worker上で動作する\texttt{euptex.wasm}と\texttt{xdvipdfmx}（\texttt{busytex.wasm}内蔵）により，ブラウザ内のみで生成された．
+
+\textbf{ゴシック体の見出し・強調}と明朝体の本文，全角句読点（，．）や和欧混植の間隔が正しく組版される．
+
+\section{物理の数式例}
+時間依存シュレーディンガー方程式は次式で与えられる．
+\begin{equation}
+  i\hbar\frac{\partial}{\partial t}\Psi(\mathbf{r},t)
+  = \left(-\frac{\hbar^2}{2m}\nabla^2 + V(\mathbf{r},t)\right)\Psi(\mathbf{r},t)
+\end{equation}
+マクスウェル方程式の積分形のうち，ガウスの法則は次のように表される．
+\begin{equation}
+  \iiint_V (\nabla\cdot\mathbf{E})\,\mathrm{d}V
+  = \iint_{\partial V} \mathbf{E}\cdot\mathrm{d}\mathbf{S}
+  = \frac{Q}{\varepsilon_0}
+\end{equation}
+\end{document}
+`,
+  lualatex_ja: String.raw`\documentclass{ltjsarticle}
+\usepackage{amsmath}
+\begin{document}
+\section{ブラウザ完結LuaLaTeXによる日本語組版}
+この文書はBusyTeX内蔵のLuaHBTeXとLuaTeX-ja，および原ノ味フォントを用いて，ブラウザ内で直接PDFへコンパイルされた．
+
+\textbf{ゴシック体}と明朝体の切替，および解析力学の作用積分とオイラー・ラグランジュ方程式を確認する．
+\begin{equation}
+  S[q] = \int_{t_1}^{t_2} L(q, \dot{q}, t)\,\mathrm{d}t,
+  \qquad
+  \frac{\mathrm{d}}{\mathrm{d}t}\left(\frac{\partial L}{\partial \dot{q}}\right) - \frac{\partial L}{\partial q} = 0
+\end{equation}
+\end{document}
+`,
+  uplatex_exam: String.raw`\documentclass[uplatex,dvipdfmx,11pt]{jsarticle}
+\usepackage{amsmath,amssymb}
+\title{力学演習問題（サンプル）}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+
+\section*{問1　単振動とエネルギー保存}
+質量 $m$ の質点がばね定数 $k$ の軽いばねにつながれ，なめらかな水平面上を $x$ 軸に沿って運動している．自然長の位置を原点 $x=0$ とする．
+
+\begin{enumerate}
+  \item 質点の運動方程式を記せ．
+  \item 時刻 $t=0$ に $x=A$ で静かに放したとき，時刻 $t$ における変位 $x(t)$ と速さの最大値 $v_{\max}$ を求めよ．
+\end{enumerate}
+
+\section*{解答}
+\begin{enumerate}
+  \item $m\ddot{x} = -kx$．
+  \item 角振動数を $\omega = \sqrt{k/m}$ とおくと，初期条件より $x(t) = A\cos\omega t$，最大速さは $v_{\max} = A\sqrt{k/m}$ である．
+\end{enumerate}
+\end{document}
+`,
+};
+
+const editor = document.getElementById('editor');
+const engineSelect = document.getElementById('engineSelect');
+const passesSelect = document.getElementById('passesSelect');
+const templateSelect = document.getElementById('templateSelect');
+const compileBtn = document.getElementById('compileBtn');
+const downloadPdfBtn = document.getElementById('downloadPdfBtn');
+const downloadTexBtn = document.getElementById('downloadTexBtn');
+const clearCacheBtn = document.getElementById('clearCacheBtn');
+const statusDot = document.getElementById('statusDot');
+const statusText = document.getElementById('statusText');
+const timingText = document.getElementById('timingText');
+const logBox = document.getElementById('logBox');
+const logToggle = document.getElementById('logToggle');
+const logCaret = document.getElementById('logCaret');
+const logOutput = document.getElementById('logOutput');
+const pdfFrame = document.getElementById('pdfFrame');
+const pdfMeta = document.getElementById('pdfMeta');
+const emptyState = document.getElementById('emptyState');
+const overlay = document.getElementById('overlay');
+const overlayStage = document.getElementById('overlayStage');
+const overlayDetail = document.getElementById('overlayDetail');
+const progressFill = document.getElementById('progressFill');
+
+editor.value = TEMPLATES.uplatex_physics;
+
+let worker = new Worker('./compiler_worker.js');
+let currentPdfBlobUrl = null;
+let currentPdfBytes = null;
+let isCompiling = false;
+
+function setStatus(kind, text) {
+  statusDot.className = 'dot ' + (kind || '');
+  statusText.textContent = text;
+}
+
+function setOverlay(visible, stage = '', pct = 0, detail = '') {
+  overlay.classList.toggle('visible', visible);
+  if (visible) {
+    overlayStage.textContent = stage;
+    progressFill.style.width = Math.max(0, Math.min(100, pct)) + '%';
+    overlayDetail.textContent = detail;
+  }
+}
+
+worker.onmessage = (ev) => {
+  const msg = ev.data || {};
+  if (msg.type === 'status') {
+    if (msg.cachedCount > 0) {
+      setStatus('ok', `キャッシュ済 (${msg.cachedCount}件)`);
+    }
+    return;
+  }
+  if (msg.type === 'cacheCleared') {
+    setStatus('', 'キャッシュ消去済');
+    logOutput.textContent = 'IndexedDBキャッシュを消去しました．次回コンパイル時に再取得します．';
+    return;
+  }
+  if (msg.type === 'progress') {
+    setOverlay(true, msg.stage, msg.percent, msg.detail);
+    setStatus('busy', msg.stage);
+    return;
+  }
+  if (msg.type === 'result') {
+    isCompiling = false;
+    compileBtn.disabled = false;
+    setOverlay(false);
+    logOutput.textContent = msg.log || '';
+    const t = msg.timings || {};
+    if (msg.ok && msg.pdfBuffer) {
+      currentPdfBytes = new Uint8Array(msg.pdfBuffer);
+      if (currentPdfBlobUrl) URL.revokeObjectURL(currentPdfBlobUrl);
+      const blob = new Blob([currentPdfBytes], { type: 'application/pdf' });
+      currentPdfBlobUrl = URL.createObjectURL(blob);
+      pdfFrame.src = currentPdfBlobUrl;
+      pdfFrame.style.display = 'block';
+      emptyState.style.display = 'none';
+      downloadPdfBtn.disabled = false;
+      const kb = (currentPdfBytes.byteLength / 1024).toFixed(1);
+      pdfMeta.textContent = `${kb} KB (${msg.engine})`;
+      const detail = msg.engine === 'uplatex'
+        ? `TeX ${(t.texMs / 1000).toFixed(2)}s + PDF ${(t.dviMs / 1000).toFixed(2)}s / 計 ${(t.totalMs / 1000).toFixed(2)}s`
+        : `LuaLaTeX ${(t.texMs / 1000).toFixed(2)}s / 計 ${(t.totalMs / 1000).toFixed(2)}s`;
+      timingText.textContent = detail;
+      setStatus('ok', `完了 (${(t.totalMs / 1000).toFixed(2)}s)`);
+      window.__lastCompileResult = { ok: true, engine: msg.engine, bytes: currentPdfBytes.byteLength, timings: t, cachedCount: msg.cachedCount };
+    } else {
+      setStatus('err', msg.error || 'コンパイル失敗');
+      timingText.textContent = `失敗 (${((t.totalMs || 0) / 1000).toFixed(2)}s)`;
+      window.__lastCompileResult = { ok: false, engine: msg.engine, error: msg.error, timings: t };
+    }
+  }
+};
+
+worker.onerror = (err) => {
+  isCompiling = false;
+  compileBtn.disabled = false;
+  setOverlay(false);
+  setStatus('err', 'Workerエラー');
+  logOutput.textContent = String(err.message || err);
+  window.__lastCompileResult = { ok: false, error: String(err.message || err) };
+};
+
+function runCompile() {
+  if (isCompiling) return;
+  isCompiling = true;
+  compileBtn.disabled = true;
+  window.__lastCompileResult = null;
+  const engine = engineSelect.value;
+  const passes = Number(passesSelect.value) || 1;
+  setStatus('busy', 'コンパイル中...');
+  setOverlay(true, 'コンパイル開始', 5, engine);
+  worker.postMessage({ type: 'compile', engine, source: editor.value, passes });
+}
+
+compileBtn.addEventListener('click', runCompile);
+
+templateSelect.addEventListener('change', () => {
+  const key = templateSelect.value;
+  if (TEMPLATES[key]) {
+    editor.value = TEMPLATES[key];
+    engineSelect.value = key.startsWith('lualatex') ? 'lualatex' : 'uplatex';
+  }
+});
+
+editor.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+    e.preventDefault();
+    runCompile();
+  } else if (e.key === 'Tab') {
+    e.preventDefault();
+    const s = editor.selectionStart;
+    const end = editor.selectionEnd;
+    editor.value = editor.value.slice(0, s) + '  ' + editor.value.slice(end);
+    editor.selectionStart = editor.selectionEnd = s + 2;
+  }
+});
+
+downloadPdfBtn.addEventListener('click', () => {
+  if (!currentPdfBytes) return;
+  const a = document.createElement('a');
+  a.href = currentPdfBlobUrl;
+  a.download = engineSelect.value + '_output.pdf';
+  a.click();
+});
+
+downloadTexBtn.addEventListener('click', () => {
+  const blob = new Blob([editor.value], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'main.tex';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+
+clearCacheBtn.addEventListener('click', () => {
+  if (isCompiling) return;
+  worker.postMessage({ type: 'clearCache' });
+});
+
+logToggle.addEventListener('click', () => {
+  const collapsed = logBox.classList.toggle('collapsed');
+  logCaret.textContent = collapsed ? '▲ 展開する' : '▼ 折りたたむ';
+});
+
+worker.postMessage({ type: 'status' });
+window.__triggerCompile = runCompile;
+</script>
+</body>
+</html>
