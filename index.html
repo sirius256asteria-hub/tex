@@ -195,11 +195,25 @@
     text-align: right; white-space: pre; user-select: none; overflow: hidden;
     box-sizing: border-box;
   }
+  .ln-row { display: block; box-sizing: border-box; }
   textarea#editor {
     flex: 1; min-width: 0; height: 100%; resize: none; border: none; outline: none;
     background: #0c0e14; color: #e8ecf5; font-family: var(--mono);
     font-size: 13.5px; line-height: 1.6; padding: 12px 14px 32px 12px; tab-size: 2;
-    white-space: pre; overflow: auto; overflow-wrap: normal;
+    white-space: pre-wrap; overflow-y: auto; overflow-x: hidden;
+    overflow-wrap: break-word; word-break: break-word;
+  }
+  textarea#editor.nowrap {
+    white-space: pre; overflow-x: auto; overflow-wrap: normal; word-break: normal;
+  }
+  .editor-mirror {
+    position: fixed; top: -99999px; left: -99999px; visibility: hidden; pointer-events: none;
+    font-family: var(--mono); font-size: 13.5px; line-height: 1.6; tab-size: 2;
+    padding: 0 14px 0 12px; box-sizing: border-box;
+    white-space: pre-wrap; overflow-wrap: break-word; word-break: break-word;
+  }
+  .icon-btn.active {
+    background: rgba(79, 140, 255, 0.18); border-color: rgba(79, 140, 255, 0.55); color: #dbeafe;
   }
   .binary-preview {
     flex: 1; display: none; flex-direction: column; align-items: center; justify-content: center;
@@ -467,12 +481,14 @@
             <span id="activeFileLabel" class="pane-title">main.tex</span>
             <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
               <span id="timingText"></span>
+              <button id="toggleWrapBtn" class="icon-btn active" title="行の折り返し（Word Wrap）を切替">折返: ON</button>
               <button id="downloadCurrentBtn" class="icon-btn" title="編集中のファイルを保存">保存</button>
             </div>
           </div>
           <div class="editor-wrap" id="editorWrap">
             <div id="lineNumbers" class="line-numbers" aria-hidden="true">1</div>
-            <textarea id="editor" spellcheck="false" wrap="off"></textarea>
+            <textarea id="editor" spellcheck="false" wrap="soft"></textarea>
+            <div id="editorMirror" class="editor-mirror" aria-hidden="true"></div>
             <div id="binaryPreview" class="binary-preview"></div>
             <div id="acPopup" class="ac-popup" role="listbox"></div>
           </div>
@@ -701,7 +717,7 @@ const TEMPLATES = {
 和文拡張・ルビ・PDF &
   \texttt{luatexja}, \texttt{luatexja-fontspec}, \texttt{luatexja-ruby}, \texttt{otf}（\texttt{japanese-otf}）, \texttt{pxrubrica}, \texttt{pxjahyper}, \texttt{pxcjkcat}, \texttt{pxchfon}, \texttt{bxpapersize}, \texttt{bxghost}, \texttt{okumacro}, \texttt{ascmac} \\
 数式・物理 &
-  \texttt{amsmath}, \texttt{amssymb}, \texttt{amsthm}, \texttt{mathtools}, \texttt{empheq}, \texttt{bm}, \texttt{physics}, \texttt{derivative}, \texttt{diffcoeff}, \texttt{braket}, \texttt{tensor}, \texttt{cancel}, \texttt{siunitx}, \texttt{cases}, \texttt{thmtools}, \texttt{nicematrix}, \texttt{mathrsfs}, \texttt{esint}, \texttt{stmaryrd}, \texttt{dsfont}, \texttt{upgreek}, \texttt{unicode-math}（Lua）, \texttt{lualatex-math}（Lua） \\
+  \texttt{acmast}（標準同梱）, \texttt{amsmath}, \texttt{amssymb}, \texttt{amsthm}, \texttt{mathtools}, \texttt{empheq}, \texttt{bm}, \texttt{physics}, \texttt{derivative}, \texttt{diffcoeff}, \texttt{braket}, \texttt{tensor}, \texttt{cancel}, \texttt{siunitx}, \texttt{cases}, \texttt{thmtools}, \texttt{nicematrix}, \texttt{mathrsfs}, \texttt{esint}, \texttt{stmaryrd}, \texttt{dsfont}, \texttt{upgreek}, \texttt{unicode-math}（Lua）, \texttt{lualatex-math}（Lua） \\
 化学 &
   \texttt{mhchem}, \texttt{chemfig} \\
 描画・グラフ・図解 &
@@ -1266,19 +1282,90 @@ const downloadCurrentBtn = document.getElementById('downloadCurrentBtn');
 const editorWrap = document.getElementById('editorWrap');
 const editor = document.getElementById('editor');
 const lineNumbers = document.getElementById('lineNumbers');
+const editorMirror = document.getElementById('editorMirror');
+const toggleWrapBtn = document.getElementById('toggleWrapBtn');
+let wordWrapEnabled = true;
+try {
+  const savedWrap = localStorage.getItem('bts_word_wrap');
+  if (savedWrap === '0') wordWrapEnabled = false;
+} catch (_) {}
 let lastLineCount = 0;
-function updateLineNumbers() {
+let lnRafId = 0;
+
+function applyWordWrapUI() {
+  editor.wrap = wordWrapEnabled ? 'soft' : 'off';
+  editor.classList.toggle('nowrap', !wordWrapEnabled);
+  toggleWrapBtn.textContent = wordWrapEnabled ? '折返: ON' : '折返: OFF';
+  toggleWrapBtn.classList.toggle('active', wordWrapEnabled);
+  lastLineCount = -1;
+  updateLineNumbersNow();
+}
+
+function updateLineNumbersNow() {
+  lnRafId = 0;
   const text = editor.value;
-  let count = 1;
-  for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) === 10) count++;
-  if (count !== lastLineCount) {
-    lastLineCount = count;
-    const arr = new Array(count);
-    for (let i = 0; i < count; i++) arr[i] = i + 1;
-    lineNumbers.textContent = arr.join('\n');
+  if (!wordWrapEnabled) {
+    let count = 1;
+    for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) === 10) count++;
+    if (count !== lastLineCount) {
+      lastLineCount = count;
+      const arr = new Array(count);
+      for (let i = 0; i < count; i++) arr[i] = i + 1;
+      lineNumbers.textContent = arr.join('\n');
+    }
+    lineNumbers.scrollTop = editor.scrollTop;
+    return;
   }
+
+  const w = editor.clientWidth;
+  if (w <= 0) return;
+  const lines = text.split('\n');
+  editorMirror.style.width = w + 'px';
+
+  const mFrag = document.createDocumentFragment();
+  for (let i = 0; i < lines.length; i++) {
+    const d = document.createElement('div');
+    d.textContent = lines[i].length ? lines[i] : '\u200b';
+    mFrag.appendChild(d);
+  }
+  editorMirror.textContent = '';
+  editorMirror.appendChild(mFrag);
+
+  const lFrag = document.createDocumentFragment();
+  const kids = editorMirror.children;
+  for (let i = 0; i < kids.length; i++) {
+    const h = kids[i].getBoundingClientRect().height;
+    const row = document.createElement('div');
+    row.className = 'ln-row';
+    row.style.height = h + 'px';
+    row.textContent = String(i + 1);
+    lFrag.appendChild(row);
+  }
+  lineNumbers.textContent = '';
+  lineNumbers.appendChild(lFrag);
   lineNumbers.scrollTop = editor.scrollTop;
 }
+
+function updateLineNumbers() {
+  if (!wordWrapEnabled) {
+    updateLineNumbersNow();
+    return;
+  }
+  if (!lnRafId) lnRafId = requestAnimationFrame(updateLineNumbersNow);
+}
+
+toggleWrapBtn.addEventListener('click', () => {
+  wordWrapEnabled = !wordWrapEnabled;
+  try { localStorage.setItem('bts_word_wrap', wordWrapEnabled ? '1' : '0'); } catch (_) {}
+  applyWordWrapUI();
+});
+
+if (typeof ResizeObserver !== 'undefined') {
+  new ResizeObserver(() => {
+    if (wordWrapEnabled && editor.style.display !== 'none') updateLineNumbers();
+  }).observe(editor);
+}
+applyWordWrapUI();
 const binaryPreview = document.getElementById('binaryPreview');
 const acPopup = document.getElementById('acPopup');
 const diagBar = document.getElementById('diagBar');
@@ -2317,9 +2404,15 @@ downloadCurrentBtn.addEventListener('click', () => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
 
+const BUILTIN_ACMAST_STY = "\\NeedsTeXFormat{LaTeX2e}\n\\ProvidesPackage{acmast}[2026/12/25 Physics writing base macros and packages]\n\n% ===== パッケージオプション =====\n% uprightd   : 微分記号 d を立体 (\\mathrm{d}) にする（デフォルトはイタリック）\n% nodisplay  : \\everymath{\\displaystyle} を無効化する\n% pxjahyper  : hyperref の直後に pxjahyper を読み込む（upLaTeX+dvipdfmx用）\n% nohyperref : hyperref の自動読み込みを抑止する\n\\newif\\ifacmast@uprightd\n\\acmast@uprightdfalse\n\\newif\\ifacmast@everymath\n\\acmast@everymathtrue\n\\newif\\ifacmast@pxjahyper\n\\acmast@pxjahyperfalse\n\\newif\\ifacmast@hyperref\n\\acmast@hyperreftrue\n\n\\DeclareOption{uprightd}{\\acmast@uprightdtrue}\n\\DeclareOption{nodisplay}{\\acmast@everymathfalse}\n\\DeclareOption{pxjahyper}{\\acmast@pxjahypertrue}\n\\DeclareOption{nohyperref}{\\acmast@hyperreffalse}\n\\ProcessOptions\\relax\n\n% ===== 数式・単位 =====\n\\RequirePackage{xparse}    % 古いTeX Liveでも g 引数等を確実に動作させる\n\\RequirePackage{mathtools} % amsmathを自動読み込み（\\coloneqq等も利用可能）\n\\RequirePackage{amssymb}\n\\RequirePackage{amsthm}\n\\RequirePackage{bm}\n\\IfFileExists{cancel.sty}{%\n  \\RequirePackage{cancel}%\n}{}\n\\IfFileExists{siunitx.sty}{%\n  \\RequirePackage{siunitx}%\n  \\sisetup{\n    inter-unit-product = \\ensuremath{{}\\cdot{}},\n    per-mode = symbol,\n  }%\n  % siunitx v2 環境でも v3 の \\qty / \\unit 記法を使えるようにする互換設定\n  \\@ifundefined{qty}{\\let\\qty\\SI}{}%\n  \\@ifundefined{unit}{\\let\\unit\\si}{}%\n}{%\n  \\PackageWarning{acmast}{siunitx.sty not found; skipping siunitx}%\n}\n\n% ===== 色・図表・レイアウト・装飾 =====\n\\RequirePackage{xcolor}\n\\RequirePackage{graphicx}\n\\RequirePackage{array}\n\\RequirePackage{tabularx}\n\\IfFileExists{multirow.sty}{%\n  \\RequirePackage{multirow}%\n}{}\n\\RequirePackage{longtable}\n\\RequirePackage{booktabs}\n\\RequirePackage{makecell}\n\\RequirePackage{caption}\n\\IfFileExists{subcaption.sty}{%\n  \\RequirePackage{subcaption}%\n}{}\n\\RequirePackage{here}\n\\RequirePackage{multicol}\n\\IfFileExists{enumitem.sty}{%\n  \\RequirePackage{enumitem}%\n}{}\n\\RequirePackage{listings}\n\\IfFileExists{ascmac.sty}{%\n  \\RequirePackage{ascmac}%\n}{%\n  \\PackageWarning{acmast}{ascmac.sty not found; skipping ascmac}%\n}\n\\IfFileExists{okumacro.sty}{%\n  \\RequirePackage{okumacro}%\n}{%\n  \\PackageWarning{acmast}{okumacro.sty not found; skipping okumacro}%\n}\n\n% ===== TikZ / PGFPlots =====\n\\RequirePackage{tikz}\n\\RequirePackage{pgfplots}\n\\pgfplotsset{compat=1.18}\n\\usepgfplotslibrary{groupplots}\n\\usetikzlibrary{\n  arrows.meta,\n  positioning,\n  calc,\n  shapes.geometric,\n  shapes.misc,\n  decorations.pathreplacing,\n  patterns,\n  angles,\n  quotes\n}\n\n% ===== URL・ハイパーリンク（原則最後に読み込む） =====\n\\RequirePackage{url}\n\\ifacmast@hyperref\n  \\ifacmast@pxjahyper\n    \\PassOptionsToPackage{dvipdfmx}{hyperref}\n  \\fi\n  \\RequirePackage{hyperref}\n  \\ifacmast@pxjahyper\n    \\IfFileExists{pxjahyper.sty}{%\n      \\RequirePackage{pxjahyper}%\n    }{%\n      \\PackageWarning{acmast}{pxjahyper.sty not found; skipping pxjahyper}%\n    }\n  \\fi\n\\fi\n\n% ===== 文書・数式設定 =====\n\\setcounter{secnumdepth}{4}\n\\setcounter{tocdepth}{4}\n\\ifacmast@everymath\n  \\everymath{\\displaystyle}\n\\fi\n\n% ===== 微分・偏微分マクロ（physics非依存） =====\n\\ifacmast@uprightd\n  \\newcommand{\\diffsym}{\\mathrm{d}}\n\\else\n  \\newcommand{\\diffsym}{d}\n\\fi\n\n\\NewDocumentCommand{\\dd}{}{\\mathop{}\\!\\diffsym}\n\n% 常微分: \\dv{t}, \\dv{x}{t}, \\dv[2]{x}{t} / *付きでインライン (dx/dt)\n\\NewDocumentCommand{\\dv}{ s o m g }{%\n  \\IfBooleanTF{#1}{%\n    \\IfNoValueTF{#4}{%\n      \\diffsym\\IfValueT{#2}{^{#2}}/\\diffsym#3\\IfValueT{#2}{^{#2}}%\n    }{%\n      \\diffsym\\IfValueT{#2}{^{#2}}#3/\\diffsym#4\\IfValueT{#2}{^{#2}}%\n    }%\n  }{%\n    \\IfNoValueTF{#4}{%\n      \\dfrac{\\diffsym\\IfValueT{#2}{^{#2}}}{\\diffsym#3\\IfValueT{#2}{^{#2}}}%\n    }{%\n      \\dfrac{\\diffsym\\IfValueT{#2}{^{#2}}#3}{\\diffsym#4\\IfValueT{#2}{^{#2}}}%\n    }%\n  }%\n}\n\n% 偏微分: \\pdv{x}, \\pdv{f}{x}, \\pdv[2]{f}{x} / *付きでインライン\n\\NewDocumentCommand{\\pdv}{ s o m g }{%\n  \\IfBooleanTF{#1}{%\n    \\IfNoValueTF{#4}{%\n      \\partial\\IfValueT{#2}{^{#2}}/\\partial #3\\IfValueT{#2}{^{#2}}%\n    }{%\n      \\partial\\IfValueT{#2}{^{#2}}#3/\\partial #4\\IfValueT{#2}{^{#2}}%\n    }%\n  }{%\n    \\IfNoValueTF{#4}{%\n      \\dfrac{\\partial\\IfValueT{#2}{^{#2}}}{\\partial #3\\IfValueT{#2}{^{#2}}}%\n    }{%\n      \\dfrac{\\partial\\IfValueT{#2}{^{#2}}#3}{\\partial #4\\IfValueT{#2}{^{#2}}}%\n    }%\n  }%\n}\n\n% 混合偏微分: \\mpdv{f}{x}{y}\n\\NewDocumentCommand{\\mpdv}{ m m m }{%\n  \\dfrac{\\partial^2 #1}{\\partial #2 \\partial #3}%\n}\n\n% 熱力学の固定変数付き偏微分: \\tpdv{U}{T}{V} / *付きでインライン\n\\NewDocumentCommand{\\tpdv}{ s m m m }{%\n  \\IfBooleanTF{#1}{%\n    (\\partial #2/\\partial #3)_{#4}%\n  }{%\n    \\left(\\dfrac{\\partial #2}{\\partial #3}\\right)_{#4}%\n  }%\n}\n\n% 汎関数微分: \\fdv{q}, \\fdv{S}{q}\n\\NewDocumentCommand{\\fdv}{ m g }{%\n  \\IfNoValueTF{#2}{%\n    \\dfrac{\\delta}{\\delta #1}%\n  }{%\n    \\dfrac{\\delta #1}{\\delta #2}%\n  }%\n}\n\n% 代入・積分の評価棒: \\eval{\\dv{x}{t}}_{t=0}, \\eval{F(x)}_{a}^{b}\n\\NewDocumentCommand{\\eval}{ m }{\\left.#1\\right|}\n\n% ===== ベクトル・演算子・自動伸縮括弧 =====\n\\newcommand{\\vect}[1]{\\bm{#1}}\n\\newcommand{\\uvect}[1]{\\hat{\\bm{#1}}}\n\\newcommand{\\bnabla}{\\bm{\\nabla}}\n\\newcommand{\\const}{\\mathrm{const.}}\n\n\\DeclareMathOperator{\\divOp}{div}\n\\DeclareMathOperator{\\rotOp}{rot}\n\\DeclareMathOperator{\\gradOp}{grad}\n\\DeclareMathOperator{\\Tr}{Tr}\n\\DeclareMathOperator{\\diag}{diag}\n\n% mathtoolsによる括弧（*付きで自動伸縮，[\\big]等で手動サイズ指定可能）\n\\DeclarePairedDelimiter{\\abs}{\\lvert}{\\rvert}\n\\DeclarePairedDelimiter{\\norm}{\\lVert}{\\rVert}\n\\DeclarePairedDelimiter{\\avg}{\\langle}{\\rangle}\n\\DeclarePairedDelimiter{\\bra}{\\langle}{\\rvert}\n\\DeclarePairedDelimiter{\\ket}{\\lvert}{\\rangle}\n\\DeclarePairedDelimiterX{\\braket}[2]{\\langle}{\\rangle}{#1\\delimsize\\vert#2}\n\n\\endinput\n";
+
 downloadZipBtn.addEventListener('click', () => {
   syncEditorToState();
-  const blob = buildZipBlob(projectFiles);
+  const exportMap = new Map(projectFiles);
+  if (!exportMap.has('acmast.sty')) {
+    exportMap.set('acmast.sty', { path: 'acmast.sty', kind: 'text', content: BUILTIN_ACMAST_STY });
+  }
+  const blob = buildZipBlob(exportMap);
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
