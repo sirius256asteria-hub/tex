@@ -1,5 +1,5 @@
 {
-  "version": "tl2026-static-v1",
+  "version": "tl2026-static-v3",
   "assets": {
     "busytex.wasm": {
       "chunks": [
@@ -76,6 +76,16 @@
       "rawBytes": 507201,
       "gzip": false,
       "sha256": "247e6804ff6a9373"
+    },
+    "extra-packages.pack.gz": {
+      "chunks": [
+        "extra-packages.pack.gz.part00",
+        "extra-packages.pack.gz.part01"
+      ],
+      "transferBytes": 21135200,
+      "rawBytes": 21135200,
+      "gzip": false,
+      "sha256": "0278e6719ef07258"
     }
   }
 }

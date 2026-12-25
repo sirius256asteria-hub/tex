@@ -13,6 +13,7 @@ let uplatexFmtBytes = null;
 let haranoajiFiles = null;
 let jpUplatexFiles = null;
 let jpLualatexFiles = null;
+let extraPkgFiles = null;
 let tlCoreFilesCache = null; // Mirrored /texlive/texmf-dist/{web2c,tex,fonts/tfm,fonts/vf} for euptex
 let scriptsLoaded = false;
 
@@ -344,6 +345,10 @@ async function ensureBaseAssets() {
     const gz = await fetchAssetFromManifest('haranoaji-fonts.pack.gz', '原ノ味フォント読込', 62, 18);
     haranoajiFiles = await unpackGzBundle(gz);
   }
+  if (!extraPkgFiles) {
+    const gz = await fetchAssetFromManifest('extra-packages.pack.gz', '拡張パッケージ展開', 75, 5);
+    extraPkgFiles = await unpackGzBundle(gz);
+  }
 }
 
 async function ensureUplatexAssets() {
@@ -447,6 +452,7 @@ async function compileUplatex(projectFiles, mainFile, passes = 1) {
       TEXMFCNF: '/texlive/texmf-dist/web2c',
       VFFONTS: '.:/jp_fonts/fonts/vf//:/texlive/texmf-dist/fonts/vf//:',
       TFMFONTS: '.:/jp_fonts/fonts/tfm//:/texlive/texmf-dist/fonts/tfm//:',
+      T1FONTS: '.:/jp_fonts/fonts/type1//:/texlive/texmf-dist/fonts/type1//:',
       CMAPINPUTS: '.:/jp_fonts/fonts/cmap//:/texlive/texmf-dist/fonts/cmap//:',
       OPENTYPEFONTS: '.:/jp_fonts/fonts/opentype//:/texlive/texmf-dist/fonts/opentype//:',
       TEXFONTMAPS: '.:/jp_fonts/fonts/map//:/texlive/texmf-dist/fonts/map//:',
@@ -486,9 +492,9 @@ async function compileUplatex(projectFiles, mainFile, passes = 1) {
           mod.ENV.TEXMFCNF = '/texlive/texmf-dist/web2c';
           mod.ENV.TEXMF = '{/texlive/texmf-jp,/texlive/texmf-dist}';
           mod.ENV.TEXFORMATS = '.:/texlive/texmf-var/web2c/euptex';
-          mod.ENV.TEXINPUTS = './/:/texlive/texmf-jp/tex/uplatex//:/texlive/texmf-jp/tex/platex//:/texlive/texmf-jp/tex/uptex//:/texlive/texmf-jp/tex/ptex//:/texlive/texmf-jp/tex/generic//:/texlive/texmf-dist/tex/latex//:/texlive/texmf-dist/tex/generic//:/texlive/texmf-dist/tex/plain//:';
-          mod.ENV.TFMFONTS = '.:/texlive/texmf-jp/fonts/tfm//:/texlive/texmf-dist/fonts/tfm//:';
-          mod.ENV.VFFONTS = '.:/texlive/texmf-jp/fonts/vf//:/texlive/texmf-dist/fonts/vf//:';
+          mod.ENV.TEXINPUTS = './/:/texlive/texmf-jp/tex/uplatex//:/texlive/texmf-jp/tex/platex//:/texlive/texmf-jp/tex/uptex//:/texlive/texmf-jp/tex/ptex//:/texlive/texmf-jp/tex/generic//:/texlive/texmf-extra/tex/latex//:/texlive/texmf-extra/tex/generic//:/texlive/texmf-extra/tex/plain//:/texlive/texmf-extra/tex//:/texlive/texmf-dist/tex/latex//:/texlive/texmf-dist/tex/generic//:/texlive/texmf-dist/tex/plain//:';
+          mod.ENV.TFMFONTS = '.:/texlive/texmf-jp/fonts/tfm//:/texlive/texmf-extra/fonts/tfm//:/texlive/texmf-dist/fonts/tfm//:';
+          mod.ENV.VFFONTS = '.:/texlive/texmf-jp/fonts/vf//:/texlive/texmf-extra/fonts/vf//:/texlive/texmf-dist/fonts/vf//:';
         },
       ],
       print: (s) => texStdout.push(s),
@@ -511,6 +517,7 @@ async function compileUplatex(projectFiles, mainFile, passes = 1) {
       euptex.FS.writeFile(p, tlCoreFilesCache[i][1]);
     }
     writeFilesToFS(euptex.FS, jpUplatexFiles, '/texlive/texmf-jp');
+    writeFilesToFS(euptex.FS, extraPkgFiles, '/texlive/texmf-extra');
 
     // Mount all project files under /work/
     mountProjectFilesToFS(euptex.FS, projectFiles);
@@ -550,14 +557,16 @@ async function compileUplatex(projectFiles, mainFile, passes = 1) {
   busytexInst.FS.writeFile('/work/__job.dvi', dviData);
 
   const jpFontFiles = jpUplatexFiles.filter(([p]) => p.startsWith('fonts/'));
+  const extraFontFiles = extraPkgFiles.filter(([p]) => p.startsWith('fonts/'));
   writeFilesToFS(busytexInst.FS, jpFontFiles, '/jp_fonts');
+  writeFilesToFS(busytexInst.FS, extraFontFiles, '/jp_fonts');
   writeFilesToFS(busytexInst.FS, haranoajiFiles, '/jp_fonts');
   busytexInst.FS.chdir('/work');
 
   const tDvi = performance.now();
   let dviRc = 0;
   try {
-    dviRc = busytexInst.callMain(['xdvipdfmx', '-f', 'uptex-haranoaji.map', '-o', '__job.pdf', '__job.dvi']);
+    dviRc = busytexInst.callMain(['xdvipdfmx', '-f', 'uptex-haranoaji.map', '-f', 'otf-haranoaji.map', '-f', 'otf-up-haranoaji.map', '-f', 'extra-fonts.map', '-o', '__job.pdf', '__job.dvi']);
   } catch (e) {
     dviRc = e.status ?? 1;
   }
@@ -605,8 +614,10 @@ async function compileLualatex(projectFiles, mainFile, passes = 1) {
         TEXMFCACHE: '/texlive/texmf-dist/texmf-var',
         TEXMFCNF: '/texlive/texmf-dist/web2c',
         TEXMFHOME: '/jp_texmf',
-        TEXINPUTS: './/:/jp_texmf//:',
-        LUAINPUTS: './/:/jp_texmf/tex/luatex/luatexja//:/jp_texmf//:/texlive/texmf-dist/tex/luatex//:',
+        TEXINPUTS: './/:/jp_texmf//:/extra_texmf/tex/latex//:/extra_texmf/tex/generic//:/extra_texmf/tex/plain//:/extra_texmf/tex//:',
+        LUAINPUTS: './/:/jp_texmf/tex/luatex/luatexja//:/jp_texmf//:/extra_texmf/tex/luatex//:/extra_texmf//:/texlive/texmf-dist/tex/luatex//:',
+        TFMFONTS: '.:/extra_texmf/fonts/tfm//:/texlive/texmf-dist/fonts/tfm//:',
+        T1FONTS: '.:/extra_texmf/fonts/type1//:/texlive/texmf-dist/fonts/type1//:',
         OPENTYPEFONTS: '.:/jp_texmf/fonts/opentype//:/texlive/texmf-dist/fonts/opentype//:',
         HOME: '/work',
       },
@@ -617,6 +628,7 @@ async function compileLualatex(projectFiles, mainFile, passes = 1) {
     mod.FS.mkdirTree('/texlive/bin');
     mod.FS.writeFile('/texlive/bin/busytex', new Uint8Array([0]));
     writeFilesToFS(mod.FS, jpLualatexFiles, '/jp_texmf');
+    writeFilesToFS(mod.FS, extraPkgFiles, '/extra_texmf');
 
     const gcHeader = '\\directlua{collectgarbage("setpause", 105); collectgarbage("setstepmul", 400)}\n';
     mountProjectFilesToFS(mod.FS, projectFiles, { prependHeaderFor: mainFile, headerText: gcHeader });
@@ -697,6 +709,7 @@ self.onmessage = async (ev) => {
       haranoajiFiles = null;
       jpUplatexFiles = null;
       jpLualatexFiles = null;
+      extraPkgFiles = null;
       tlCoreFilesCache = null;
       self.postMessage({ type: 'cacheCleared' });
       return;
