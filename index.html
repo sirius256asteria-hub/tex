@@ -415,7 +415,7 @@
         <option value="2">2パス（相互参照）</option>
       </select>
       <select id="templateSelect" title="テンプレート読込">
-        <option value="uplatex_physics">テンプレート: 物理・数式（upLaTeX）</option>
+        <option value="uplatex_physics">テンプレート: 収録パッケージ一覧・動作確認（upLaTeX）</option>
         <option value="uplatex_multifile">テンプレート: 複数ファイル構成（upLaTeX）</option>
         <option value="lualatex_ja">テンプレート: 日本語組版（LuaLaTeX）</option>
         <option value="uplatex_exam">テンプレート: 演習問題（upLaTeX）</option>
@@ -653,30 +653,67 @@
 // Templates (single-file and multi-file projects)
 // ---------------------------------------------------------------------------
 const TEMPLATES = {
-  uplatex_physics: String.raw`\documentclass[uplatex,dvipdfmx]{jsarticle}
-\usepackage{amsmath,amssymb}
-\title{ブラウザ完結upLaTeXによる日本語組版}
-\author{Browser TeX Studio（TeX Live 2026 WASM）}
+  uplatex_physics: String.raw`\documentclass[uplatex,dvipdfmx,a4paper,10pt]{jsarticle}
+\usepackage[margin=18mm]{geometry}
+\usepackage{amsmath,amssymb,mathtools,bm}
+\usepackage{physics}
+\usepackage{siunitx}
+\usepackage{booktabs,tabularx}
+\usepackage{xcolor}
+\usepackage{tcolorbox}
+\usepackage[dvipdfmx]{hyperref}
+\usepackage{pxjahyper}
+
+\title{Browser TeX Studio 収録パッケージ一覧・動作確認}
+\author{upLaTeX / LuaLaTeX WASM（TeX Live 2026）}
 \date{\today}
+
 \begin{document}
 \maketitle
 
-\section{概要}
-このPDFは，Web Worker上で動作する\texttt{euptex.wasm}と\texttt{xdvipdfmx}（\texttt{busytex.wasm}内蔵）により，ブラウザ内のみで生成された．
+\begin{tcolorbox}[colback=blue!4!white,colframe=blue!45!black,title=環境概要]
+本ツールはWeb Worker上の \texttt{euptex.wasm}＋\texttt{xdvipdfmx}（upLaTeX）および \texttt{busytex.wasm}（LuaLaTeX / LuaTeX-ja）により，ブラウザ内のみで日本語PDFを生成する．同梱和文フォントは原ノ味5書体（\textbf{明朝 R/B・ゴシック R/M/B}），欧文はComputer Modern / Latin Modern（T1/TS1対応）である．
+\end{tcolorbox}
 
-\textbf{ゴシック体の見出し・強調}と明朝体の本文，全角句読点（，．）や和欧混植の間隔が正しく組版される．
+\section{収録クラス・パッケージ一覧}
+標準の \texttt{texlive-basic} に加え，以下のクラス・拡張パッケージを収録している（自前の \texttt{.sty}・\texttt{.cls} はファイル欄またはGitHub連携から追加して読込可能）．
 
-\section{物理の数式例}
-時間依存シュレーディンガー方程式は次式で与えられる．
+\renewcommand{\arraystretch}{1.22}
+\noindent
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+\textbf{分類} & \textbf{収録クラス・パッケージ} \\
+\midrule
+日本語クラス（upLaTeX） &
+  \texttt{ujarticle}, \texttt{ujbook}, \texttt{ujreport}, \texttt{utarticle}, \texttt{utbook}, \texttt{jsarticle}, \texttt{jsbook}, \texttt{jsreport}, \texttt{bxjsarticle}, \texttt{bxjsbook}, \texttt{bxjsreport}, \texttt{bxjsslide}, \texttt{jlreq} \\
+日本語クラス（LuaLaTeX） &
+  \texttt{ltjsarticle}, \texttt{ltjsbook}, \texttt{ltjsreport}, \texttt{ltjarticle}, \texttt{ltjtarticle}, \texttt{jlreq}, \texttt{bxjsarticle} \\
+和文拡張・ルビ・PDF &
+  \texttt{luatexja}, \texttt{luatexja-fontspec}, \texttt{luatexja-ruby}, \texttt{otf}（\texttt{japanese-otf}）, \texttt{pxrubrica}, \texttt{pxjahyper}, \texttt{pxcjkcat}, \texttt{pxchfon}, \texttt{bxpapersize}, \texttt{bxghost}, \texttt{okumacro}, \texttt{ascmac} \\
+数式・物理 &
+  \texttt{amsmath}, \texttt{amssymb}, \texttt{amsthm}, \texttt{mathtools}, \texttt{empheq}, \texttt{bm}, \texttt{physics}, \texttt{derivative}, \texttt{diffcoeff}, \texttt{braket}, \texttt{tensor}, \texttt{cancel}, \texttt{siunitx}, \texttt{cases}, \texttt{thmtools}, \texttt{nicematrix}, \texttt{mathrsfs}, \texttt{esint}, \texttt{stmaryrd}, \texttt{dsfont}, \texttt{upgreek}, \texttt{unicode-math}（Lua）, \texttt{lualatex-math}（Lua） \\
+化学 &
+  \texttt{mhchem}, \texttt{chemfig} \\
+描画・グラフ・図解 &
+  \texttt{tikz}（\texttt{pgf} 全ライブラリ）, \texttt{pgfplots}（\texttt{groupplots}等）, \texttt{circuitikz}, \texttt{tikz-3dplot}, \texttt{tikz-cd}, \texttt{tikz-feynhand}, \texttt{forest}, \texttt{venndiagram}, \texttt{graphicx}, \texttt{xcolor}, \texttt{overpic}, \texttt{pdfpages}, \texttt{eso-pic}, \texttt{transparent}, \texttt{standalone} \\
+表・段組・図配置 &
+  \texttt{array}, \texttt{tabularx}, \texttt{longtable}, \texttt{booktabs}, \texttt{multirow}, \texttt{makecell}, \texttt{colortbl}, \texttt{diagbox}, \texttt{tabularray}, \texttt{threeparttable}, \texttt{caption}, \texttt{subcaption}, \texttt{here}, \texttt{float}, \texttt{placeins}, \texttt{wrapfig}, \texttt{multicol}, \texttt{pdflscape} \\
+枠装飾・レイアウト &
+  \texttt{tcolorbox}, \texttt{mdframed}, \texttt{framed}, \texttt{geometry}, \texttt{enumitem}, \texttt{titlesec}, \texttt{fancyhdr}, \texttt{setspace}, \texttt{parskip}, \texttt{footmisc}, \texttt{tocloft}, \texttt{appendix}, \texttt{etoc}, \texttt{microtype}, \texttt{ulem}, \texttt{soul}, \texttt{marginnote}, \texttt{todonotes}, \texttt{lineno}, \texttt{adjustbox}, \texttt{varwidth} \\
+コード・アルゴリズム &
+  \texttt{listings}, \texttt{algorithm2e}, \texttt{algorithmicx}（\texttt{algpseudocode}）, \texttt{algorithm}, \texttt{algorithmic} \\
+参照・スライド・その他 &
+  \texttt{hyperref}, \texttt{bookmark}, \texttt{cleveref}, \texttt{url}, \texttt{natbib}, \texttt{lastpage}, \texttt{beamer}, \texttt{fontspec}（Lua）, \texttt{xparse}, \texttt{etoolbox}, \texttt{comment}, \texttt{lipsum} \\
+\bottomrule
+\end{tabularx}
+
+\section{動作確認（数式・物理量）}
+\texttt{physics}と\texttt{siunitx}による記述例を示す．光速は $c = \qty{2.99792458e8}{m/s}$ であり，時間依存シュレーディンガー方程式およびガウスの法則は次式で与えられる．
 \begin{equation}
-  i\hbar\frac{\partial}{\partial t}\Psi(\mathbf{r},t)
-  = \left(-\frac{\hbar^2}{2m}\nabla^2 + V(\mathbf{r},t)\right)\Psi(\mathbf{r},t)
-\end{equation}
-マクスウェル方程式の積分形のうち，ガウスの法則は次のように表される．
-\begin{equation}
-  \iiint_V (\nabla\cdot\mathbf{E})\,\mathrm{d}V
-  = \iint_{\partial V} \mathbf{E}\cdot\mathrm{d}\mathbf{S}
-  = \frac{Q}{\varepsilon_0}
+  i\hbar\pdv{\Psi(\bm{r},t)}{t}
+  = \left(-\frac{\hbar^2}{2m}\laplacian + V(\bm{r},t)\right)\Psi(\bm{r},t),
+  \qquad
+  \iiint_V \div{\bm{E}}\,\dd V = \iint_{\partial V} \bm{E}\cdot\dd\bm{S} = \frac{Q}{\varepsilon_0}
 \end{equation}
 \end{document}
 `,
