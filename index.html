@@ -266,7 +266,27 @@
   /* Right PDF preview */
   .preview-wrap {
     flex: 1; position: relative; background: #1c202a; display: flex; align-items: center; justify-content: center;
-    min-height: 0;
+    min-height: 0; overflow: hidden;
+  }
+  .pdf-canvas-wrap {
+    width: 100%; height: 100%; overflow: auto; -webkit-overflow-scrolling: touch;
+    display: none; flex-direction: column; align-items: center; gap: 14px;
+    padding: 16px 12px 28px; background: #222735;
+  }
+  .pdf-canvas-wrap.visible { display: flex; }
+  .pdf-page-card {
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    max-width: 100%;
+  }
+  .pdf-page-card canvas {
+    background: #fff; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+    border-radius: 2px; display: block;
+  }
+  .pdf-page-num {
+    font-size: 11px; color: #8c98b5; font-family: var(--mono);
+  }
+  .pdf-toolbar {
+    display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
   }
   iframe#pdfFrame { width: 100%; height: 100%; border: none; background: #fff; display: none; }
   .empty-state {
@@ -284,6 +304,7 @@
   .overlay-stage { font-size: 14px; font-weight: 600; color: var(--text); }
   .overlay-detail { font-size: 12px; color: var(--muted); }
 </style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
 </head>
 <body>
 <div class="app">
@@ -376,13 +397,21 @@
     <section id="rightPane" class="right-pane">
       <div class="pane-header">
         <span>PDFプレビュー</span>
-        <span id="pdfMeta">未生成</span>
+        <div class="pdf-toolbar">
+          <button id="zoomOutBtn" class="icon-btn" title="縮小" disabled>−</button>
+          <span id="zoomLabel" style="font-family:var(--mono);font-size:11px;min-width:38px;text-align:center;">幅合</span>
+          <button id="zoomInBtn" class="icon-btn" title="拡大" disabled>＋</button>
+          <button id="zoomFitBtn" class="icon-btn" title="幅に合わせる" disabled>幅合</button>
+          <button id="openPdfTabBtn" class="icon-btn" title="別タブでPDFを開く" disabled>別タブ</button>
+          <span id="pdfMeta">未生成</span>
+        </div>
       </div>
       <div class="preview-wrap">
         <div id="emptyState" class="empty-state">
           上部の <strong>コンパイル</strong>（または <code>Ctrl+Enter</code>）でブラウザ内コンパイルを開始します．<br />
           <code>\input</code>先を含むコマンド補完，<code>\begin{xxx}</code>＋<code>Tab</code>自動展開，括弧対応チェックを備えています．
         </div>
+        <div id="pdfCanvasWrap" class="pdf-canvas-wrap"></div>
         <iframe id="pdfFrame" title="PDF Preview"></iframe>
         <div id="overlay" class="overlay">
           <div id="overlayStage" class="overlay-stage">初期化中...</div>
@@ -984,6 +1013,12 @@ const statusDot = document.getElementById('statusDot');
 const statusText = document.getElementById('statusText');
 const timingText = document.getElementById('timingText');
 const pdfFrame = document.getElementById('pdfFrame');
+const pdfCanvasWrap = document.getElementById('pdfCanvasWrap');
+const zoomOutBtn = document.getElementById('zoomOutBtn');
+const zoomInBtn = document.getElementById('zoomInBtn');
+const zoomFitBtn = document.getElementById('zoomFitBtn');
+const zoomLabel = document.getElementById('zoomLabel');
+const openPdfTabBtn = document.getElementById('openPdfTabBtn');
 const pdfMeta = document.getElementById('pdfMeta');
 const emptyState = document.getElementById('emptyState');
 const overlay = document.getElementById('overlay');
@@ -1037,7 +1072,7 @@ function loadProject(filesArr, mainPath) {
   mainFile = projectFiles.has(mainPath) ? mainPath : Array.from(projectFiles.keys())[0];
   activeFile = mainFile;
   renderFileList();
-  openFileInEditor(activeFile);
+  openFileInEditor(activeFile, true);
   refreshSymbols();
 }
 
@@ -1052,9 +1087,9 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-function openFileInEditor(path) {
+function openFileInEditor(path, skipSync = false) {
   if (!projectFiles.has(path)) return;
-  syncEditorToState();
+  if (!skipSync) syncEditorToState();
   hideAutocomplete();
   activeFile = path;
   const f = projectFiles.get(path);
@@ -1178,8 +1213,9 @@ function renderFileList() {
           const nextTex = Array.from(projectFiles.keys()).find((k) => k.endsWith('.tex'));
           mainFile = nextTex || Array.from(projectFiles.keys())[0];
         }
-        if (activeFile === f.path) activeFile = mainFile;
-        openFileInEditor(activeFile);
+        const wasActive = (activeFile === f.path);
+        if (wasActive) activeFile = mainFile;
+        openFileInEditor(activeFile, wasActive);
         refreshSymbols();
       });
       btns.appendChild(delBtn);
@@ -1682,6 +1718,7 @@ function setupMainSplitter() {
     mainSplitter.classList.remove('active');
     document.body.classList.remove('resizing');
     try { mainSplitter.releasePointerCapture(e.pointerId); } catch (_) {}
+    if (currentPdfDoc && pdfZoomMode === 'fit') drawCurrentPdfDoc();
   };
   mainSplitter.addEventListener('pointerup', endDrag);
   mainSplitter.addEventListener('pointercancel', endDrag);
@@ -1793,12 +1830,12 @@ worker.onmessage = (ev) => {
       if (currentPdfBlobUrl) URL.revokeObjectURL(currentPdfBlobUrl);
       const blob = new Blob([currentPdfBytes], { type: 'application/pdf' });
       currentPdfBlobUrl = URL.createObjectURL(blob);
-      pdfFrame.src = currentPdfBlobUrl;
-      pdfFrame.style.display = 'block';
       emptyState.style.display = 'none';
       downloadPdfBtn.disabled = false;
+      openPdfTabBtn.disabled = false;
       const kb = (currentPdfBytes.byteLength / 1024).toFixed(1);
       pdfMeta.textContent = `${kb} KB (${msg.engine} / ${msg.mainFile || mainFile})`;
+      renderPdfAllPages(currentPdfBytes, kb, msg.engine, msg.mainFile || mainFile);
       const detail = msg.engine === 'uplatex'
         ? `TeX ${(t.texMs / 1000).toFixed(2)}s + PDF ${(t.dviMs / 1000).toFixed(2)}s / 計 ${(t.totalMs / 1000).toFixed(2)}s`
         : `LuaLaTeX ${(t.texMs / 1000).toFixed(2)}s / 計 ${(t.totalMs / 1000).toFixed(2)}s`;
@@ -2008,6 +2045,122 @@ clearCacheBtn.addEventListener('click', () => {
 logToggle.addEventListener('click', () => {
   const collapsed = logBox.classList.toggle('collapsed');
   logCaret.textContent = collapsed ? '▲ 展開する' : '▼ 折りたたむ';
+});
+
+
+// ---------------------------------------------------------------------------
+// Multi-page PDF.js Canvas Renderer (fixes iPadOS Safari 1-page iframe bug)
+// ---------------------------------------------------------------------------
+let currentPdfDoc = null;
+let pdfZoomMode = 'fit'; // 'fit' or numeric scale
+let pdfScale = 1.0;
+let pdfRenderSeq = 0;
+
+async function renderPdfAllPages(pdfBytes, kbLabel, engineName, mainName) {
+  const seq = ++pdfRenderSeq;
+  if (typeof window.pdfjsLib === 'undefined') {
+    // Offline fallback: native iframe
+    pdfCanvasWrap.classList.remove('visible');
+    pdfFrame.src = currentPdfBlobUrl;
+    pdfFrame.style.display = 'block';
+    zoomOutBtn.disabled = true;
+    zoomInBtn.disabled = true;
+    zoomFitBtn.disabled = true;
+    return;
+  }
+
+  try {
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    const loadingTask = window.pdfjsLib.getDocument({ data: pdfBytes.slice() });
+    const doc = await loadingTask.promise;
+    if (seq !== pdfRenderSeq) return;
+    currentPdfDoc = doc;
+    pdfFrame.style.display = 'none';
+    pdfCanvasWrap.classList.add('visible');
+    zoomOutBtn.disabled = false;
+    zoomInBtn.disabled = false;
+    zoomFitBtn.disabled = false;
+    pdfMeta.textContent = `全${doc.numPages}ページ / ${kbLabel} KB (${engineName})`;
+    await drawCurrentPdfDoc(seq);
+  } catch (err) {
+    console.warn('PDF.js render failed, falling back to iframe:', err);
+    pdfCanvasWrap.classList.remove('visible');
+    pdfFrame.src = currentPdfBlobUrl;
+    pdfFrame.style.display = 'block';
+  }
+}
+
+async function drawCurrentPdfDoc(seq = ++pdfRenderSeq) {
+  if (!currentPdfDoc) return;
+  const doc = currentPdfDoc;
+  const availW = Math.max(240, pdfCanvasWrap.clientWidth - 28);
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+  const firstPage = await doc.getPage(1);
+  if (seq !== pdfRenderSeq) return;
+  const baseVp = firstPage.getViewport({ scale: 1.0 });
+  const scale = pdfZoomMode === 'fit' ? Math.max(0.4, Math.min(2.5, availW / baseVp.width)) : pdfScale;
+  zoomLabel.textContent = pdfZoomMode === 'fit' ? '幅合' : `${Math.round(scale * 100)}%`;
+
+  pdfCanvasWrap.innerHTML = '';
+  for (let pageNum = 1; pageNum <= doc.numPages; pageNum++) {
+    if (seq !== pdfRenderSeq) return;
+    const page = pageNum === 1 ? firstPage : await doc.getPage(pageNum);
+    if (seq !== pdfRenderSeq) return;
+    const vp = page.getViewport({ scale });
+
+    const card = document.createElement('div');
+    card.className = 'pdf-page-card';
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.floor(vp.width * dpr);
+    canvas.height = Math.floor(vp.height * dpr);
+    canvas.style.width = Math.floor(vp.width) + 'px';
+    canvas.style.height = Math.floor(vp.height) + 'px';
+
+    const ctx2d = canvas.getContext('2d');
+    ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+    card.appendChild(canvas);
+
+    const lbl = document.createElement('div');
+    lbl.className = 'pdf-page-num';
+    lbl.textContent = `${pageNum} / ${doc.numPages}`;
+    card.appendChild(lbl);
+    pdfCanvasWrap.appendChild(card);
+
+    await page.render({ canvasContext: ctx2d, viewport: vp }).promise;
+  }
+}
+
+zoomInBtn.addEventListener('click', () => {
+  if (!currentPdfDoc) return;
+  if (pdfZoomMode === 'fit') pdfScale = 1.25;
+  else pdfScale = Math.min(3.0, pdfScale + 0.2);
+  pdfZoomMode = 'manual';
+  drawCurrentPdfDoc();
+});
+zoomOutBtn.addEventListener('click', () => {
+  if (!currentPdfDoc) return;
+  if (pdfZoomMode === 'fit') pdfScale = 0.85;
+  else pdfScale = Math.max(0.4, pdfScale - 0.2);
+  pdfZoomMode = 'manual';
+  drawCurrentPdfDoc();
+});
+zoomFitBtn.addEventListener('click', () => {
+  if (!currentPdfDoc) return;
+  pdfZoomMode = 'fit';
+  drawCurrentPdfDoc();
+});
+openPdfTabBtn.addEventListener('click', () => {
+  if (currentPdfBlobUrl) window.open(currentPdfBlobUrl, '_blank', 'noopener');
+});
+
+let resizePdfTimer = null;
+window.addEventListener('resize', () => {
+  if (currentPdfDoc && pdfZoomMode === 'fit') {
+    clearTimeout(resizePdfTimer);
+    resizePdfTimer = setTimeout(() => drawCurrentPdfDoc(), 200);
+  }
 });
 
 // Initialize default project
