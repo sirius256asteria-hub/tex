@@ -96,7 +96,7 @@ function progress(stage, percent, detail = '') {
 // ---------------------------------------------------------------------------
 async function ensureManifest() {
   if (manifestCache) return manifestCache;
-  const resp = await fetch('./assets/manifest.json');
+  const resp = await fetch(`./assets/manifest.json?t=${Date.now()}`, { cache: 'no-store' });
   if (!resp.ok) throw new Error(`HTTP ${resp.status} while fetching assets/manifest.json`);
   manifestCache = await resp.json();
   return manifestCache;
@@ -109,7 +109,7 @@ async function gunzipArrayBuffer(gzArrayBuffer) {
 }
 
 async function fetchSingleChunk(url, onBytes) {
-  const resp = await fetch(url);
+  const resp = await fetch(url, { cache: 'no-cache' });
   if (!resp.ok) throw new Error(`HTTP ${resp.status} while fetching ${url}`);
   if (!resp.body) {
     const buf = await resp.arrayBuffer();
@@ -140,7 +140,8 @@ async function fetchAssetFromManifest(assetId, label, basePct, spanPct) {
   const entry = manifest.assets[assetId];
   if (!entry) throw new Error(`Asset not found in manifest: ${assetId}`);
 
-  const cacheKey = `${manifest.version}:${assetId}`;
+  const assetTag = entry.sha256 || manifest.version;
+  const cacheKey = `${assetId}:${assetTag}`;
   const cached = await idbGet(cacheKey);
   if (cached && cached.byteLength > 0) {
     progress(label, basePct + spanPct, entry.gzip ? 'IndexedDBから展開中...' : 'IndexedDBキャッシュから読込済');
@@ -168,7 +169,7 @@ async function fetchAssetFromManifest(assetId, label, basePct, spanPct) {
   };
 
   const chunkArrays = await Promise.all(
-    entry.chunks.map((chunkName) => fetchSingleChunk('./assets/' + chunkName, onBytes))
+    entry.chunks.map((chunkName) => fetchSingleChunk(`./assets/${chunkName}?v=${encodeURIComponent(assetTag)}`, onBytes))
   );
 
   let totalBytes = 0;

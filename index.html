@@ -185,12 +185,21 @@
 
   /* Editor wrapper + autocomplete popup */
   .editor-wrap {
-    flex: 1; position: relative; display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+    flex: 1; position: relative; display: flex; flex-direction: row; min-height: 0; overflow: hidden;
+    background: #0c0e14;
+  }
+  .line-numbers {
+    flex: 0 0 auto; min-width: 44px; padding: 12px 10px 32px 8px;
+    background: #0a0c12; color: #5b6680; border-right: 1px solid var(--border);
+    font-family: var(--mono); font-size: 13.5px; line-height: 1.6;
+    text-align: right; white-space: pre; user-select: none; overflow: hidden;
+    box-sizing: border-box;
   }
   textarea#editor {
-    flex: 1; width: 100%; resize: none; border: none; outline: none;
+    flex: 1; min-width: 0; height: 100%; resize: none; border: none; outline: none;
     background: #0c0e14; color: #e8ecf5; font-family: var(--mono);
-    font-size: 13.5px; line-height: 1.6; padding: 12px 14px; tab-size: 2;
+    font-size: 13.5px; line-height: 1.6; padding: 12px 14px 32px 12px; tab-size: 2;
+    white-space: pre; overflow: auto; overflow-wrap: normal;
   }
   .binary-preview {
     flex: 1; display: none; flex-direction: column; align-items: center; justify-content: center;
@@ -462,7 +471,8 @@
             </div>
           </div>
           <div class="editor-wrap" id="editorWrap">
-            <textarea id="editor" spellcheck="false"></textarea>
+            <div id="lineNumbers" class="line-numbers" aria-hidden="true">1</div>
+            <textarea id="editor" spellcheck="false" wrap="off"></textarea>
             <div id="binaryPreview" class="binary-preview"></div>
             <div id="acPopup" class="ac-popup" role="listbox"></div>
           </div>
@@ -708,7 +718,7 @@ const TEMPLATES = {
 \end{tabularx}
 
 \section{動作確認（数式・物理量）}
-\texttt{physics}と\texttt{siunitx}による記述例を示す．光速は $c = \qty{2.99792458e8}{m/s}$ であり，時間依存シュレーディンガー方程式およびガウスの法則は次式で与えられる．
+\texttt{physics}と\texttt{siunitx}による記述例を示す．光速は $c = \SI{2.99792458e8}{m/s}$ であり，時間依存シュレーディンガー方程式およびガウスの法則は次式で与えられる．
 \begin{equation}
   i\hbar\pdv{\Psi(\bm{r},t)}{t}
   = \left(-\frac{\hbar^2}{2m}\laplacian + V(\bm{r},t)\right)\Psi(\bm{r},t),
@@ -1255,6 +1265,20 @@ const activeFileLabel = document.getElementById('activeFileLabel');
 const downloadCurrentBtn = document.getElementById('downloadCurrentBtn');
 const editorWrap = document.getElementById('editorWrap');
 const editor = document.getElementById('editor');
+const lineNumbers = document.getElementById('lineNumbers');
+let lastLineCount = 0;
+function updateLineNumbers() {
+  const text = editor.value;
+  let count = 1;
+  for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) === 10) count++;
+  if (count !== lastLineCount) {
+    lastLineCount = count;
+    const arr = new Array(count);
+    for (let i = 0; i < count; i++) arr[i] = i + 1;
+    lineNumbers.textContent = arr.join('\n');
+  }
+  lineNumbers.scrollTop = editor.scrollTop;
+}
 const binaryPreview = document.getElementById('binaryPreview');
 const acPopup = document.getElementById('acPopup');
 const diagBar = document.getElementById('diagBar');
@@ -1364,13 +1388,16 @@ function openFileInEditor(path, skipSync = false) {
 
   if (f.kind === 'text') {
     editor.style.display = 'block';
+    lineNumbers.style.display = 'block';
     binaryPreview.classList.remove('visible');
     binaryPreview.innerHTML = '';
     editor.value = f.content;
+    updateLineNumbers();
     updateDiagnosticsNow();
     updateCursorPos();
   } else {
     editor.style.display = 'none';
+    lineNumbers.style.display = 'none';
     binaryPreview.classList.add('visible');
     const ext = getExt(path);
     const kb = (f.content.byteLength / 1024).toFixed(1);
@@ -1654,7 +1681,7 @@ function renderAutocomplete() {
   const coords = getCaretCoordinates(editor, editor.selectionStart);
   const wrapRect = editorWrap.getBoundingClientRect();
   const maxLeft = Math.max(8, wrapRect.width - 260);
-  const left = Math.max(8, Math.min(maxLeft, coords.left));
+  const left = Math.max(8, Math.min(maxLeft, coords.left + editor.offsetLeft));
   const popupH = Math.min(220, acState.items.length * 29 + 12);
   const top = coords.top + popupH > wrapRect.height - 8
     ? Math.max(6, coords.top - popupH - 24)
@@ -1779,6 +1806,7 @@ function updateDiagnosticsNow() {
 }
 
 function onEditorMutated() {
+  updateLineNumbers();
   syncEditorToState();
   clearTimeout(lintTimer);
   lintTimer = setTimeout(updateDiagnosticsNow, 180);
@@ -2046,7 +2074,7 @@ setupLogSplitter();
 // ---------------------------------------------------------------------------
 // Worker & Compile Wiring
 // ---------------------------------------------------------------------------
-let worker = new Worker('./compiler_worker.js');
+let worker = new Worker('./compiler_worker.js?v=tl2026-v5');
 let currentPdfBlobUrl = null;
 let currentPdfBytes = null;
 let isCompiling = false;
@@ -2208,6 +2236,7 @@ editor.addEventListener('keyup', (e) => {
   }
 });
 
+editor.addEventListener('scroll', () => { lineNumbers.scrollTop = editor.scrollTop; });
 editor.addEventListener('blur', () => {
   setTimeout(hideAutocomplete, 150);
 });
