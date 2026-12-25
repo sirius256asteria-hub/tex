@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Browser TeX Studio — α Canis Majoris</title>
+<title>Browser TeX Studio — upLaTeX / LuaLaTeX WASM</title>
 <style>
   :root {
     --bg: #0f1117;
@@ -25,76 +25,232 @@
     margin: 0; padding: 0; height: 100%; overflow: hidden;
     background: var(--bg); color: var(--text); font-family: var(--sans);
   }
-  .app {
-    display: flex; flex-direction: column; height: 100vh;
-  }
+  body.resizing { user-select: none; -webkit-user-select: none; }
+  body.resizing iframe#pdfFrame { pointer-events: none; }
+
+  .app { display: flex; flex-direction: column; height: 100vh; }
+
   header {
-    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-    padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--border);
   }
   .brand {
     font-weight: 700; font-size: 15px; letter-spacing: 0.02em;
-    display: flex; align-items: center; gap: 8px; margin-right: 6px;
+    display: flex; align-items: center; gap: 7px; margin-right: 4px;
   }
   .badge {
     font-size: 11px; padding: 2px 7px; border-radius: 999px;
     background: rgba(79, 140, 255, 0.16); color: #8cb4ff; border: 1px solid rgba(79, 140, 255, 0.35);
     font-weight: 600;
   }
-  .controls {
-    display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1;
-  }
+  .controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; flex: 1; }
   select, button {
-    font-family: var(--sans); font-size: 13px; border-radius: 6px;
+    font-family: var(--sans); font-size: 12.5px; border-radius: 6px;
     border: 1px solid var(--border); background: var(--panel-alt); color: var(--text);
-    padding: 6px 10px; cursor: pointer; transition: background 0.15s, border-color 0.15s;
+    padding: 5px 9px; cursor: pointer; transition: background 0.15s, border-color 0.15s;
   }
-  select:hover, button:hover:not(:disabled) {
-    border-color: #45506d; background: #242b3d;
-  }
+  select:hover, button:hover:not(:disabled) { border-color: #45506d; background: #242b3d; }
   button.primary {
     background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600;
-    padding: 6px 14px;
+    padding: 5px 13px;
   }
   button.primary:hover:not(:disabled) { background: var(--accent-hover); }
   button:disabled { opacity: 0.55; cursor: not-allowed; }
-  .spacer { flex: 1; }
-  .status-pill {
-    font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px;
-  }
-  .dot {
-    width: 8px; height: 8px; border-radius: 50%; background: var(--muted);
-  }
+  .spacer { flex: 1; min-width: 8px; }
+  .status-pill { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
   .dot.ok { background: var(--ok); }
   .dot.busy { background: var(--warn); animation: pulse 1s infinite; }
   .dot.err { background: var(--err); }
   @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
 
-  main {
-    flex: 1; display: grid; grid-template-columns: 1fr 1fr; min-height: 0;
+  /* Main resizable split layout */
+  main#workspace {
+    flex: 1; display: flex; flex-direction: row; min-height: 0; min-width: 0; overflow: hidden;
   }
+  .left-pane {
+    display: flex; flex-direction: column; min-width: 180px; min-height: 0;
+    flex: 0 0 50%; overflow: hidden;
+  }
+  .right-pane {
+    display: flex; flex-direction: column; min-width: 180px; min-height: 0;
+    flex: 1 1 50%; overflow: hidden;
+  }
+
+  /* Splitters (mouse + touch friendly) */
+  .splitter-v {
+    width: 8px; cursor: col-resize; background: var(--panel);
+    border-left: 1px solid var(--border); border-right: 1px solid var(--border);
+    position: relative; flex-shrink: 0; touch-action: none;
+    transition: background 0.15s;
+  }
+  .splitter-v::after {
+    content: ""; position: absolute; left: 50%; top: 50%;
+    transform: translate(-50%, -50%);
+    width: 2px; height: 34px; border-radius: 2px; background: #4b5570;
+  }
+  .splitter-v:hover, .splitter-v.active { background: rgba(79, 140, 255, 0.25); }
+  .splitter-v:hover::after, .splitter-v.active::after { background: var(--accent); }
+
+  .splitter-h {
+    height: 7px; cursor: row-resize; background: var(--panel);
+    border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+    position: relative; flex-shrink: 0; touch-action: none;
+    transition: background 0.15s;
+  }
+  .splitter-h::after {
+    content: ""; position: absolute; left: 50%; top: 50%;
+    transform: translate(-50%, -50%);
+    height: 2px; width: 34px; border-radius: 2px; background: #4b5570;
+  }
+  .splitter-h:hover, .splitter-h.active { background: rgba(79, 140, 255, 0.25); }
+  .splitter-h:hover::after, .splitter-h.active::after { background: var(--accent); }
+
   @media (max-width: 900px) {
-    main { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+    main#workspace { flex-direction: column; }
+    .left-pane { min-width: 0; min-height: 160px; }
+    .right-pane { min-width: 0; min-height: 160px; }
+    #mainSplitter {
+      width: auto; height: 9px; cursor: row-resize;
+      border-left: none; border-right: none;
+      border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+    }
+    #mainSplitter::after { width: 38px; height: 2px; }
   }
-  .pane {
-    display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--border);
+
+  /* Left pane upper area: file sidebar + editor */
+  .editor-area {
+    flex: 1; display: flex; flex-direction: row; min-height: 100px; overflow: hidden;
   }
-  .pane:last-child { border-right: none; }
-  .pane-header {
-    display: flex; align-items: center; justify-content: space-between;
-    padding: 6px 12px; font-size: 12px; color: var(--muted);
+  .file-sidebar {
+    width: 195px; min-width: 130px; max-width: 380px; flex-shrink: 0;
+    background: #12151e; display: flex; flex-direction: column; overflow: hidden;
+  }
+  .file-sidebar.hidden { display: none; }
+  .file-sidebar.dragover { outline: 2px dashed var(--accent); outline-offset: -3px; background: #161d2e; }
+  .sidebar-header {
+    display: flex; align-items: center; justify-content: space-between; gap: 4px;
+    padding: 6px 8px; font-size: 11.5px; color: var(--muted);
     background: var(--panel); border-bottom: 1px solid var(--border);
+  }
+  .sidebar-actions { display: flex; gap: 4px; }
+  .icon-btn { padding: 2px 6px; font-size: 11px; border-radius: 4px; line-height: 1.4; }
+  .file-list {
+    flex: 1; overflow-y: auto; padding: 4px; display: flex; flex-direction: column; gap: 2px;
+  }
+  .file-item {
+    display: flex; align-items: center; gap: 5px; padding: 5px 6px; border-radius: 5px;
+    cursor: pointer; font-size: 12px; color: #c7d0e2; font-family: var(--mono);
+    transition: background 0.12s;
+  }
+  .file-item:hover { background: #1c2231; }
+  .file-item.active { background: rgba(79, 140, 255, 0.22); color: #fff; }
+  .file-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .main-tag {
+    font-family: var(--sans); font-size: 9.5px; font-weight: 700;
+    padding: 1px 4px; border-radius: 3px;
+    background: rgba(52, 211, 153, 0.18); color: var(--ok); border: 1px solid rgba(52, 211, 153, 0.35);
+    flex-shrink: 0;
+  }
+  .bin-tag {
+    font-family: var(--sans); font-size: 9.5px; padding: 1px 4px; border-radius: 3px;
+    background: rgba(251, 191, 36, 0.16); color: var(--warn); flex-shrink: 0;
+  }
+  .file-item-btns { display: none; gap: 2px; flex-shrink: 0; }
+  .file-item:hover .file-item-btns, .file-item.active .file-item-btns { display: flex; }
+  .mini-btn {
+    border: none; background: transparent; color: var(--muted); padding: 1px 4px;
+    font-size: 11px; border-radius: 3px; cursor: pointer;
+  }
+  .mini-btn:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+  .mini-btn.del:hover { color: var(--err); }
+  .sidebar-hint {
+    padding: 6px 8px; font-size: 10.5px; color: #6e7891; border-top: 1px solid var(--border);
+    line-height: 1.4;
+  }
+
+  .code-col {
+    flex: 1; display: flex; flex-direction: column; min-width: 120px; overflow: hidden;
+    position: relative;
+  }
+  .pane-header {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 6px 10px; font-size: 12px; color: var(--muted);
+    background: var(--panel); border-bottom: 1px solid var(--border);
+  }
+  .pane-title {
+    display: flex; align-items: center; gap: 6px; overflow: hidden;
+    white-space: nowrap; text-overflow: ellipsis; font-family: var(--mono); color: var(--text);
+  }
+
+  /* Editor wrapper + autocomplete popup */
+  .editor-wrap {
+    flex: 1; position: relative; display: flex; flex-direction: column; min-height: 0; overflow: hidden;
   }
   textarea#editor {
     flex: 1; width: 100%; resize: none; border: none; outline: none;
     background: #0c0e14; color: #e8ecf5; font-family: var(--mono);
-    font-size: 13.5px; line-height: 1.6; padding: 14px; tab-size: 2;
+    font-size: 13.5px; line-height: 1.6; padding: 12px 14px; tab-size: 2;
   }
+  .binary-preview {
+    flex: 1; display: none; flex-direction: column; align-items: center; justify-content: center;
+    gap: 12px; padding: 20px; background: #0c0e14; color: var(--muted); text-align: center;
+    overflow: auto;
+  }
+  .binary-preview.visible { display: flex; }
+  .binary-preview img { max-width: 90%; max-height: 65%; border: 1px solid var(--border); border-radius: 6px; background: #fff; }
+
+  /* Autocomplete dropdown */
+  .ac-popup {
+    position: absolute; z-index: 40; display: none;
+    min-width: 240px; max-width: 380px; max-height: 220px; overflow-y: auto;
+    background: #181d29; border: 1px solid #3c4763; border-radius: 7px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+    padding: 4px; font-family: var(--mono); font-size: 12px;
+  }
+  .ac-popup.visible { display: block; }
+  .ac-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 5px 8px; border-radius: 5px; cursor: pointer; color: #dce3f2;
+  }
+  .ac-item:hover { background: #232a3d; }
+  .ac-item.selected { background: rgba(79, 140, 255, 0.3); color: #fff; }
+  .ac-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ac-meta {
+    font-family: var(--sans); font-size: 10.5px; color: #8c98b5;
+    white-space: nowrap; flex-shrink: 0;
+  }
+  .ac-item.selected .ac-meta { color: #c7dcff; }
+
+  /* Bracket & environment diagnostics bar */
+  .diag-bar {
+    display: flex; align-items: center; gap: 8px; padding: 4px 10px;
+    background: #131722; border-top: 1px solid var(--border);
+    font-size: 11.5px; color: var(--muted); min-height: 28px; overflow-x: auto;
+    white-space: nowrap; flex-shrink: 0;
+  }
+  .diag-ok { color: var(--ok); font-weight: 600; }
+  .diag-err-badge {
+    background: rgba(248, 113, 113, 0.18); color: #fca5a5;
+    border: 1px solid rgba(248, 113, 113, 0.38); border-radius: 999px;
+    padding: 1px 7px; font-weight: 600; flex-shrink: 0;
+  }
+  .diag-chip {
+    display: inline-flex; align-items: center; gap: 4px;
+    background: rgba(248, 113, 113, 0.12); color: #fecaca;
+    border: 1px solid rgba(248, 113, 113, 0.28); border-radius: 5px;
+    padding: 1px 7px; cursor: pointer; font-family: var(--mono); font-size: 11px;
+    flex-shrink: 0;
+  }
+  .diag-chip:hover { background: rgba(248, 113, 113, 0.26); }
+  .cursor-pos { margin-left: auto; font-family: var(--mono); font-size: 11px; color: #7e8aa6; flex-shrink: 0; }
+
+  /* Log box */
   .log-box {
-    height: 170px; min-height: 90px; display: flex; flex-direction: column;
-    border-top: 1px solid var(--border); background: #0b0d12;
+    height: 135px; min-height: 60px; max-height: 55vh;
+    display: flex; flex-direction: column; background: #0b0d12; flex-shrink: 0;
   }
-  .log-box.collapsed { height: 30px; min-height: 30px; }
+  .log-box.collapsed { height: 29px !important; min-height: 29px; }
   .log-box.collapsed pre { display: none; }
   .log-header {
     display: flex; align-items: center; justify-content: space-between;
@@ -107,14 +263,14 @@
     white-space: pre-wrap; word-break: break-word;
   }
 
+  /* Right PDF preview */
   .preview-wrap {
     flex: 1; position: relative; background: #1c202a; display: flex; align-items: center; justify-content: center;
+    min-height: 0;
   }
-  iframe#pdfFrame {
-    width: 100%; height: 100%; border: none; background: #fff; display: none;
-  }
+  iframe#pdfFrame { width: 100%; height: 100%; border: none; background: #fff; display: none; }
   .empty-state {
-    text-align: center; color: var(--muted); max-width: 380px; padding: 24px;
+    text-align: center; color: var(--muted); max-width: 390px; padding: 24px;
     line-height: 1.7; font-size: 13.5px;
   }
   .overlay {
@@ -123,12 +279,8 @@
     padding: 24px; z-index: 10;
   }
   .overlay.visible { display: flex; }
-  .progress-bar-bg {
-    width: min(360px, 85%); height: 8px; border-radius: 999px; background: #262c3d; overflow: hidden;
-  }
-  .progress-bar-fill {
-    height: 100%; width: 0%; background: var(--accent); transition: width 0.15s ease;
-  }
+  .progress-bar-bg { width: min(360px, 85%); height: 8px; border-radius: 999px; background: #262c3d; overflow: hidden; }
+  .progress-bar-fill { height: 100%; width: 0%; background: var(--accent); transition: width 0.15s ease; }
   .overlay-stage { font-size: 14px; font-weight: 600; color: var(--text); }
   .overlay-detail { font-size: 12px; color: var(--muted); }
 </style>
@@ -141,8 +293,9 @@
       <span class="badge">WASM 100%</span>
     </div>
     <div class="controls">
+      <button id="toggleSidebarBtn" title="ファイル一覧の表示切替">ファイル</button>
       <select id="engineSelect" title="コンパイルエンジン">
-        <option value="uplatex" selected>upLaTeX（高速・約2秒）</option>
+        <option value="uplatex" selected>upLaTeX（高速）</option>
         <option value="lualatex">LuaLaTeX（LuaTeX-ja）</option>
       </select>
       <select id="passesSelect" title="コンパイル回数">
@@ -151,12 +304,13 @@
       </select>
       <select id="templateSelect" title="テンプレート読込">
         <option value="uplatex_physics">テンプレート: 物理・数式（upLaTeX）</option>
+        <option value="uplatex_multifile">テンプレート: 複数ファイル構成（upLaTeX）</option>
         <option value="lualatex_ja">テンプレート: 日本語組版（LuaLaTeX）</option>
         <option value="uplatex_exam">テンプレート: 演習問題（upLaTeX）</option>
       </select>
       <button id="compileBtn" class="primary">コンパイル (Ctrl+Enter)</button>
       <button id="downloadPdfBtn" disabled>PDF保存</button>
-      <button id="downloadTexBtn">.tex保存</button>
+      <button id="downloadZipBtn" title="全プロジェクトファイルをZIP保存">ZIP保存</button>
       <button id="clearCacheBtn" title="IndexedDBキャッシュを削除">キャッシュ消去</button>
       <div class="spacer"></div>
       <div class="status-pill">
@@ -166,13 +320,48 @@
     </div>
   </header>
 
-  <main>
-    <section class="pane">
-      <div class="pane-header">
-        <span>main.tex</span>
-        <span id="timingText"></span>
+  <main id="workspace">
+    <section id="leftPane" class="left-pane">
+      <div class="editor-area">
+        <aside id="fileSidebar" class="file-sidebar">
+          <div class="sidebar-header">
+            <span>ファイル (<span id="fileCount">1</span>)</span>
+            <div class="sidebar-actions">
+              <button id="newFileBtn" class="icon-btn" title="新規ファイル作成">＋新規</button>
+              <button id="uploadFileBtn" class="icon-btn" title="ファイルまたはZIPを追加">読込</button>
+            </div>
+          </div>
+          <div id="fileList" class="file-list"></div>
+          <div class="sidebar-hint">
+            <code>.tex</code> / <code>.sty</code> / 画像 / <code>.zip</code> をドロップ追加．<code>\begin{figure}</code>＋Tabで図テンプレート展開．
+          </div>
+          <input id="fileInput" type="file" multiple hidden />
+        </aside>
+
+        <div id="sidebarSplitter" class="splitter-v" title="ドラッグでファイル欄の幅を変更"></div>
+
+        <div class="code-col">
+          <div class="pane-header">
+            <span id="activeFileLabel" class="pane-title">main.tex</span>
+            <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+              <span id="timingText"></span>
+              <button id="downloadCurrentBtn" class="icon-btn" title="編集中のファイルを保存">保存</button>
+            </div>
+          </div>
+          <div class="editor-wrap" id="editorWrap">
+            <textarea id="editor" spellcheck="false"></textarea>
+            <div id="binaryPreview" class="binary-preview"></div>
+            <div id="acPopup" class="ac-popup" role="listbox"></div>
+          </div>
+          <div id="diagBar" class="diag-bar">
+            <span class="diag-ok">括弧・環境: 異常なし</span>
+            <span id="cursorPos" class="cursor-pos">L1:1</span>
+          </div>
+        </div>
       </div>
-      <textarea id="editor" spellcheck="false"></textarea>
+
+      <div id="logSplitter" class="splitter-h" title="ドラッグでログ欄の高さを変更"></div>
+
       <div id="logBox" class="log-box">
         <div id="logToggle" class="log-header">
           <span>コンパイルログ</span>
@@ -182,15 +371,17 @@
       </div>
     </section>
 
-    <section class="pane">
+    <div id="mainSplitter" class="splitter-v" title="ドラッグでコードとPDFの境界を変更（ダブルクリックで50%にリセット）"></div>
+
+    <section id="rightPane" class="right-pane">
       <div class="pane-header">
         <span>PDFプレビュー</span>
         <span id="pdfMeta">未生成</span>
       </div>
       <div class="preview-wrap">
         <div id="emptyState" class="empty-state">
-          右上の <strong>コンパイル</strong>（または <code>Ctrl+Enter</code>）でブラウザ内コンパイルを開始します．<br />
-          サーバ送信なし・Web Worker上のWebAssemblyのみで完結します．
+          上部の <strong>コンパイル</strong>（または <code>Ctrl+Enter</code>）でブラウザ内コンパイルを開始します．<br />
+          <code>\input</code>先を含むコマンド補完，<code>\begin{xxx}</code>＋<code>Tab</code>自動展開，括弧対応チェックを備えています．
         </div>
         <iframe id="pdfFrame" title="PDF Preview"></iframe>
         <div id="overlay" class="overlay">
@@ -204,6 +395,9 @@
 </div>
 
 <script>
+// ---------------------------------------------------------------------------
+// Templates (single-file and multi-file projects)
+// ---------------------------------------------------------------------------
 const TEMPLATES = {
   uplatex_physics: String.raw`\documentclass[uplatex,dvipdfmx]{jsarticle}
 \usepackage{amsmath,amssymb}
@@ -271,21 +465,524 @@ const TEMPLATES = {
 `,
 };
 
+const PROJECT_TEMPLATES = {
+  uplatex_multifile: {
+    engine: 'uplatex',
+    mainFile: 'main.tex',
+    files: [
+      {
+        path: 'main.tex',
+        content: String.raw`\documentclass[uplatex,dvipdfmx]{jsarticle}
+\usepackage{amsmath,amssymb}
+\usepackage{macros}
+\title{複数ファイル分割による組版サンプル}
+\author{Browser TeX Studio}
+\date{\today}
+\begin{document}
+\maketitle
+\input{sections/sec1.tex}
+\input{sections/sec2.tex}
+\end{document}
+`,
+      },
+      {
+        path: 'macros.sty',
+        content: String.raw`\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{macros}[2026/12/25 Custom physics macros]
+\newcommand{\dd}{\mathrm{d}}
+\newcommand{\pderiv}[2]{\frac{\partial #1}{\partial #2}}
+\newcommand{\vect}[1]{\mathbf{#1}}
+`,
+      },
+      {
+        path: 'sections/sec1.tex',
+        content: String.raw`\section{カスタムスタイルと分割入力}\label{sec:custom}
+この文書は\texttt{macros.sty}で定義したマクロと，サブフォルダ配下の\texttt{sections/sec1.tex}・\texttt{sections/sec2.tex}を\verb|\input|で結合して組版している．
+
+ハミルトン方程式は次のように書ける．
+\begin{equation}\label{eq:hamilton}
+  \dot{q}_i = \pderiv{H}{p_i}, \qquad \dot{p}_i = -\pderiv{H}{q_i}
+\end{equation}
+`,
+      },
+      {
+        path: 'sections/sec2.tex',
+        content: String.raw`\section{ベクトル表記と微分記号}\label{sec:vector}
+式\eqref{eq:hamilton}に続き，ローレンツ力は次式で与えられる．
+\begin{equation}\label{eq:lorentz}
+  \vect{F} = q\left(\vect{E} + \vect{v}\times\vect{B}\right), \qquad \frac{\dd \vect{p}}{\dd t} = \vect{F}
+\end{equation}
+`,
+      },
+    ],
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Built-in LaTeX Intelligence Dictionary & Environment Templates
+// ---------------------------------------------------------------------------
+const BUILTIN_COMMANDS = [
+  { label: '\\begin{}', insert: '\\begin{$0}', desc: '環境開始' },
+  { label: '\\end{}', insert: '\\end{$0}', desc: '環境終了' },
+  { label: '\\section{}', insert: '\\section{$0}', desc: '節見出し' },
+  { label: '\\subsection{}', insert: '\\subsection{$0}', desc: '小節見出し' },
+  { label: '\\subsubsection{}', insert: '\\subsubsection{$0}', desc: '小々節' },
+  { label: '\\section*{}', insert: '\\section*{$0}', desc: '番号なし節' },
+  { label: '\\usepackage{}', insert: '\\usepackage{$0}', desc: 'パッケージ読込' },
+  { label: '\\documentclass{}', insert: '\\documentclass[uplatex,dvipdfmx]{$0}', desc: '文書クラス' },
+  { label: '\\input{}', insert: '\\input{$0}', desc: '外部ファイル読込' },
+  { label: '\\include{}', insert: '\\include{$0}', desc: '改ページ付き読込' },
+  { label: '\\newcommand{}{}', insert: '\\newcommand{\\$0}{}', desc: 'マクロ定義' },
+  { label: '\\renewcommand{}{}', insert: '\\renewcommand{\\$0}{}', desc: 'マクロ再定義' },
+  { label: '\\includegraphics[]{}', insert: '\\includegraphics[width=0.8\\linewidth]{$0}', desc: '画像挿入' },
+  { label: '\\caption{}', insert: '\\caption{$0}', desc: '図表キャプション' },
+  { label: '\\centering', insert: '\\centering', desc: '中央揃え' },
+  { label: '\\label{}', insert: '\\label{$0}', desc: '参照ラベル' },
+  { label: '\\ref{}', insert: '\\ref{$0}', desc: '相互参照' },
+  { label: '\\eqref{}', insert: '\\eqref{$0}', desc: '数式番号参照' },
+  { label: '\\pageref{}', insert: '\\pageref{$0}', desc: 'ページ参照' },
+  { label: '\\textbf{}', insert: '\\textbf{$0}', desc: '太字（ゴシック）' },
+  { label: '\\textit{}', insert: '\\textit{$0}', desc: 'イタリック' },
+  { label: '\\texttt{}', insert: '\\texttt{$0}', desc: '等幅フォント' },
+  { label: '\\emph{}', insert: '\\emph{$0}', desc: '強調' },
+  { label: '\\frac{}{}', insert: '\\frac{$0}{}', desc: '分数' },
+  { label: '\\dfrac{}{}', insert: '\\dfrac{$0}{}', desc: 'ディスプレイ分数' },
+  { label: '\\sqrt{}', insert: '\\sqrt{$0}', desc: '平方根' },
+  { label: '\\sum', insert: '\\sum_{$0}^{}', desc: '総和' },
+  { label: '\\int', insert: '\\int_{$0}^{}', desc: '積分' },
+  { label: '\\iint', insert: '\\iint_{$0}', desc: '二重積分' },
+  { label: '\\iiint', insert: '\\iiint_{$0}', desc: '三重積分' },
+  { label: '\\oint', insert: '\\oint_{$0}', desc: '周回積分' },
+  { label: '\\lim', insert: '\\lim_{$0}', desc: '極限' },
+  { label: '\\partial', insert: '\\partial', desc: '偏微分 ∂' },
+  { label: '\\nabla', insert: '\\nabla', desc: 'ナブラ ∇' },
+  { label: '\\infty', insert: '\\infty', desc: '無限大 ∞' },
+  { label: '\\hbar', insert: '\\hbar', desc: 'ディラック定数 ℏ' },
+  { label: '\\mathrm{}', insert: '\\mathrm{$0}', desc: '立体（ローマン）' },
+  { label: '\\mathbf{}', insert: '\\mathbf{$0}', desc: '太字ベクトル' },
+  { label: '\\mathcal{}', insert: '\\mathcal{$0}', desc: 'カリグラフィ体' },
+  { label: '\\mathbb{}', insert: '\\mathbb{$0}', desc: '黒板太字' },
+  { label: '\\text{}', insert: '\\text{$0}', desc: '数式内テキスト' },
+  { label: '\\left( ... \\right)', insert: '\\left($0\\right)', desc: '自動サイズ括弧' },
+  { label: '\\left[ ... \\right]', insert: '\\left[$0\\right]', desc: '自動サイズ角括弧' },
+  { label: '\\cdot', insert: '\\cdot', desc: '内積・中点' },
+  { label: '\\times', insert: '\\times', desc: '外積・乗算' },
+  { label: '\\leq', insert: '\\leq', desc: '≦' },
+  { label: '\\geq', insert: '\\geq', desc: '≧' },
+  { label: '\\neq', insert: '\\neq', desc: '≠' },
+  { label: '\\approx', insert: '\\approx', desc: '≒' },
+  { label: '\\equiv', insert: '\\equiv', desc: '≡' },
+  { label: '\\propto', insert: '\\propto', desc: '∝' },
+  { label: '\\to', insert: '\\to', desc: '→' },
+  { label: '\\Rightarrow', insert: '\\Rightarrow', desc: '⇒' },
+  { label: '\\Leftrightarrow', insert: '\\Leftrightarrow', desc: '⇔' },
+  { label: '\\quad', insert: '\\quad', desc: '1em空白' },
+  { label: '\\qquad', insert: '\\qquad', desc: '2em空白' },
+  { label: '\\item', insert: '\\item ', desc: '箇条書き項目' },
+  { label: '\\hline', insert: '\\hline', desc: '表の水平線' },
+  { label: '\\maketitle', insert: '\\maketitle', desc: 'タイトル出力' },
+  { label: '\\tableofcontents', insert: '\\tableofcontents', desc: '目次出力' },
+  { label: '\\newpage', insert: '\\newpage', desc: '改ページ' },
+  { label: '\\alpha', insert: '\\alpha', desc: 'α' },
+  { label: '\\beta', insert: '\\beta', desc: 'β' },
+  { label: '\\gamma', insert: '\\gamma', desc: 'γ' },
+  { label: '\\delta', insert: '\\delta', desc: 'δ' },
+  { label: '\\Delta', insert: '\\Delta', desc: 'Δ' },
+  { label: '\\varepsilon', insert: '\\varepsilon', desc: 'ε' },
+  { label: '\\theta', insert: '\\theta', desc: 'θ' },
+  { label: '\\lambda', insert: '\\lambda', desc: 'λ' },
+  { label: '\\mu', insert: '\\mu', desc: 'μ' },
+  { label: '\\pi', insert: '\\pi', desc: 'π' },
+  { label: '\\rho', insert: '\\rho', desc: 'ρ' },
+  { label: '\\sigma', insert: '\\sigma', desc: 'σ' },
+  { label: '\\tau', insert: '\\tau', desc: 'τ' },
+  { label: '\\phi', insert: '\\phi', desc: 'φ' },
+  { label: '\\varphi', insert: '\\varphi', desc: 'φ' },
+  { label: '\\psi', insert: '\\psi', desc: 'ψ' },
+  { label: '\\Psi', insert: '\\Psi', desc: 'Ψ' },
+  { label: '\\omega', insert: '\\omega', desc: 'ω' },
+  { label: '\\Omega', insert: '\\Omega', desc: 'Ω' },
+];
+
+const BUILTIN_ENVS = [
+  'document', 'equation', 'equation*', 'align', 'align*', 'gather', 'gather*',
+  'figure', 'figure*', 'table', 'table*', 'tabular',
+  'itemize', 'enumerate', 'description',
+  'cases', 'pmatrix', 'bmatrix', 'vmatrix', 'matrix',
+  'center', 'quote', 'verbatim', 'minipage', 'abstract', 'proof',
+];
+
+const BUILTIN_PACKAGES = [
+  'amsmath', 'amssymb', 'amsthm', 'bm', 'graphicx', 'xcolor', 'geometry',
+  'hyperref', 'enumitem', 'booktabs', 'array', 'multirow', 'float', 'caption',
+  'luatexja', 'luatexja-fontspec', 'fontspec', 'otf', 'pxrubrica', 'ascmac',
+];
+
+// Environment templates expanded when pressing Tab right after \begin{env}
+function buildEnvTemplate(envName, indent, hasExtraArgs) {
+  const i1 = indent + '  ';
+  const i2 = indent + '    ';
+  switch (envName) {
+    case 'figure':
+    case 'figure*':
+      return {
+        body: (hasExtraArgs ? '' : '[htbp]') +
+          `\n${i1}\\centering\n${i1}\\includegraphics[width=0.8\\linewidth]{$0}\n${i1}\\caption{}\n${i1}\\label{fig:}\n${indent}\\end{${envName}}`,
+      };
+    case 'table':
+    case 'table*':
+      return {
+        body: (hasExtraArgs ? '' : '[htbp]') +
+          `\n${i1}\\centering\n${i1}\\caption{$0}\n${i1}\\label{tab:}\n${i1}\\begin{tabular}{cc}\n${i2}\\hline\n${i2}項目 & 値 \\\\\n${i2}\\hline\n${i2} &  \\\\\n${i2}\\hline\n${i1}\\end{tabular}\n${indent}\\end{${envName}}`,
+      };
+    case 'tabular':
+      return {
+        body: (hasExtraArgs ? '' : '{cc}') +
+          `\n${i1}\\hline\n${i1}$0 &  \\\\\n${i1}\\hline\n${indent}\\end{tabular}`,
+      };
+    case 'itemize':
+    case 'enumerate':
+      return { body: `\n${i1}\\item $0\n${indent}\\end{${envName}}` };
+    case 'description':
+      return { body: `\n${i1}\\item[$0] \n${indent}\\end{description}` };
+    case 'cases':
+    case 'pmatrix':
+    case 'bmatrix':
+    case 'vmatrix':
+    case 'matrix':
+      return { body: `\n${i1}$0 &  \\\\\n${i1} & \n${indent}\\end{${envName}}` };
+    case 'minipage':
+      return { body: (hasExtraArgs ? '' : '{0.48\\linewidth}') + `\n${i1}$0\n${indent}\\end{minipage}` };
+    default:
+      return { body: `\n${i1}$0\n${indent}\\end{${envName}}` };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Project-wide Symbol Scanner (follows \input / \include / local .sty + all files)
+// ---------------------------------------------------------------------------
+function stripTexComments(text) {
+  return text
+    .split('\n')
+    .map((line) => {
+      for (let i = 0; i < line.length; i++) {
+        if (line[i] === '\\') { i++; continue; }
+        if (line[i] === '%') return line.slice(0, i);
+      }
+      return line;
+    })
+    .join('\n');
+}
+
+function scanProjectSymbols(filesMap, entryFile) {
+  const commands = new Map(); // name -> { label, insert, desc, source }
+  const envs = new Map();     // name -> { name, source }
+  const labels = new Map();   // key  -> { key, source }
+  const visited = new Set();
+
+  function resolveTexPath(ref) {
+    const clean = sanitizePath(ref);
+    if (filesMap.has(clean)) return clean;
+    if (filesMap.has(clean + '.tex')) return clean + '.tex';
+    return null;
+  }
+
+  function scanFile(path) {
+    if (!path || visited.has(path)) return;
+    const f = filesMap.get(path);
+    if (!f || f.kind !== 'text') return;
+    visited.add(path);
+
+    const src = stripTexComments(f.content);
+    let m;
+
+    // 1. \newcommand / \renewcommand / \providecommand
+    const cmdRe = /\\(?:re|provide)?newcommand\*?\s*\{?\\([a-zA-Z@]+)\}?\s*(?:\[(\d+)\])?/g;
+    while ((m = cmdRe.exec(src))) {
+      const name = '\\' + m[1];
+      const argc = Number(m[2] || 0);
+      let insert = name;
+      if (argc === 1) insert = name + '{$0}';
+      else if (argc > 1) insert = name + '{$0}' + '{}'.repeat(argc - 1);
+      if (!commands.has(name)) {
+        commands.set(name, {
+          label: name + (argc > 0 ? '{}'.repeat(argc) : ''),
+          insert,
+          desc: path,
+          source: path,
+        });
+      }
+    }
+
+    // 2. \DeclareMathOperator / \def
+    const opRe = /\\DeclareMathOperator\*?\s*\{\\([a-zA-Z@]+)\}/g;
+    while ((m = opRe.exec(src))) {
+      const name = '\\' + m[1];
+      if (!commands.has(name)) {
+        commands.set(name, { label: name, insert: name, desc: path, source: path });
+      }
+    }
+    const defRe = /\\(?:g|e|x)?def\\([a-zA-Z@]+)/g;
+    while ((m = defRe.exec(src))) {
+      const name = '\\' + m[1];
+      if (!commands.has(name)) {
+        commands.set(name, { label: name, insert: name, desc: path, source: path });
+      }
+    }
+
+    // 3. \newenvironment / \newtheorem
+    const envRe = /\\(?:re)?newenvironment\*?\s*\{([^}]+)\}|\\newtheorem\*?\s*\{([^}]+)\}/g;
+    while ((m = envRe.exec(src))) {
+      const envName = (m[1] || m[2] || '').trim();
+      if (envName && !envs.has(envName)) envs.set(envName, { name: envName, source: path });
+    }
+
+    // 4. \label{...}
+    const lblRe = /\\label\{([^}]+)\}/g;
+    while ((m = lblRe.exec(src))) {
+      const key = m[1].trim();
+      if (key && !labels.has(key)) labels.set(key, { key, source: path });
+    }
+
+    // 5. Follow \input{...} / \include{...} and local \usepackage{...}
+    const inpRe = /\\(?:input|include)\{([^}]+)\}/g;
+    while ((m = inpRe.exec(src))) {
+      const target = resolveTexPath(m[1].trim());
+      if (target) scanFile(target);
+    }
+    const pkgRe = /\\usepackage(?:\[[^\]]*\])?\{([^}]+)\}/g;
+    while ((m = pkgRe.exec(src))) {
+      for (const pkg of m[1].split(',')) {
+        const sty = sanitizePath(pkg.trim() + '.sty');
+        if (filesMap.has(sty)) scanFile(sty);
+      }
+    }
+  }
+
+  // Scan entry file recursively first (preserves priority), then any remaining project text files
+  scanFile(entryFile);
+  for (const p of filesMap.keys()) scanFile(p);
+
+  return {
+    commands: Array.from(commands.values()),
+    envs: Array.from(envs.values()),
+    labels: Array.from(labels.values()),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Bracket & Environment Linter (ignores % comments and escaped delimiters)
+// ---------------------------------------------------------------------------
+function lintTexDelimiters(text) {
+  const issues = [];
+  const stack = []; // { kind, open, expect, line, col, index }
+  let inInlineMath = null; // { line, col, index }
+  let inDisplayDollar = null;
+
+  let line = 1;
+  let col = 1;
+  const n = text.length;
+
+  for (let i = 0; i < n; i++) {
+    const ch = text[i];
+    if (ch === '\n') {
+      line++;
+      col = 1;
+      continue;
+    }
+
+    // Comment to end of line
+    if (ch === '%') {
+      while (i + 1 < n && text[i + 1] !== '\n') i++;
+      continue;
+    }
+
+    // Backslash commands & escaped chars
+    if (ch === '\\') {
+      const next = text[i + 1];
+      if (!next) break;
+      if (next === '[') {
+        stack.push({ kind: 'math', open: '\\[', expect: '\\]', line, col, index: i });
+        i++; col += 2; continue;
+      }
+      if (next === ']') {
+        const top = stack[stack.length - 1];
+        if (top && top.expect === '\\]') {
+          stack.pop();
+        } else {
+          issues.push({ line, col, index: i, msg: "対応する '\\[' がない '\\]'" });
+        }
+        i++; col += 2; continue;
+      }
+      // Escaped single symbol (\{, \}, \$, \%, \\, \(, \), etc.)
+      if (!/[a-zA-Z]/.test(next)) {
+        i++; col += 2; continue;
+      }
+
+      // Check \verb|...|
+      if (text.startsWith('\\verb', i) && i + 5 < n && !/[a-zA-Z]/.test(text[i + 5])) {
+        let j = i + 5;
+        if (text[j] === '*') j++;
+        const delim = text[j];
+        if (delim && delim !== '\n') {
+          j++;
+          while (j < n && text[j] !== delim && text[j] !== '\n') j++;
+          col += (j - i + 1);
+          i = j;
+          continue;
+        }
+      }
+
+      // Check \begin{env} / \end{env}
+      const beginMatch = text.slice(i).match(/^\\begin\{([^}\n]+)\}/);
+      if (beginMatch) {
+        const env = beginMatch[1].trim();
+        stack.push({ kind: 'env', open: `\\begin{${env}}`, expect: `\\end{${env}}`, env, line, col, index: i });
+        // Skip verbatim body
+        if (env === 'verbatim') {
+          const endIdx = text.indexOf('\\end{verbatim}', i + beginMatch[0].length);
+          if (endIdx >= 0) {
+            const skipped = text.slice(i, endIdx);
+            const nl = skipped.split('\n');
+            line += nl.length - 1;
+            col = nl.length > 1 ? nl[nl.length - 1].length + 1 : col + skipped.length;
+            i = endIdx - 1;
+            continue;
+          }
+        }
+        col += beginMatch[0].length;
+        i += beginMatch[0].length - 1;
+        continue;
+      }
+
+      const endMatch = text.slice(i).match(/^\\end\{([^}\n]+)\}/);
+      if (endMatch) {
+        const env = endMatch[1].trim();
+        let foundIdx = -1;
+        for (let k = stack.length - 1; k >= 0; k--) {
+          if (stack[k].kind === 'env' && stack[k].env === env) { foundIdx = k; break; }
+        }
+        if (foundIdx === -1) {
+          issues.push({ line, col, index: i, msg: `対応する '\\begin{${env}}' がない '\\end{${env}}'` });
+        } else {
+          while (stack.length - 1 > foundIdx) {
+            const unclosed = stack.pop();
+            issues.push({ line: unclosed.line, col: unclosed.col, index: unclosed.index, msg: `未閉じの '${unclosed.open}'` });
+          }
+          stack.pop();
+        }
+        col += endMatch[0].length;
+        i += endMatch[0].length - 1;
+        continue;
+      }
+
+      // Skip normal control word
+      let j = i + 1;
+      while (j < n && /[a-zA-Z]/.test(text[j])) j++;
+      col += (j - i);
+      i = j - 1;
+      continue;
+    }
+
+    // $ / $$ math delimiters
+    if (ch === '$') {
+      if (text[i + 1] === '$') {
+        if (inDisplayDollar) inDisplayDollar = null;
+        else inDisplayDollar = { line, col, index: i };
+        i++; col += 2; continue;
+      } else {
+        if (inInlineMath) inInlineMath = null;
+        else inInlineMath = { line, col, index: i };
+        col++; continue;
+      }
+    }
+
+    // { } ( ) [ ]
+    if (ch === '{' || ch === '(' || ch === '[') {
+      const expect = ch === '{' ? '}' : ch === '(' ? ')' : ']';
+      stack.push({ kind: 'bracket', open: ch, expect, line, col, index: i });
+      col++; continue;
+    }
+    if (ch === '}' || ch === ')' || ch === ']') {
+      // Allow half-open math intervals like [a, b) inside math mode for () / [] only when mismatched?
+      // Report mismatches clearly while matching nearest same-kind bracket if possible
+      const top = stack[stack.length - 1];
+      if (top && top.expect === ch) {
+        stack.pop();
+      } else {
+        let matchIdx = -1;
+        for (let k = stack.length - 1; k >= 0; k--) {
+          if (stack[k].kind === 'env') break;
+          if (stack[k].expect === ch) { matchIdx = k; break; }
+        }
+        if (matchIdx >= 0) {
+          while (stack.length - 1 > matchIdx) {
+            const u = stack.pop();
+            issues.push({ line: u.line, col: u.col, index: u.index, msg: `未閉じの '${u.open}'` });
+          }
+          stack.pop();
+        } else {
+          issues.push({ line, col, index: i, msg: `余分な '${ch}'` });
+        }
+      }
+      col++; continue;
+    }
+
+    col++;
+  }
+
+  if (inInlineMath) {
+    issues.push({ line: inInlineMath.line, col: inInlineMath.col, index: inInlineMath.index, msg: "未閉じの '$'（インライン数式）" });
+  }
+  if (inDisplayDollar) {
+    issues.push({ line: inDisplayDollar.line, col: inDisplayDollar.col, index: inDisplayDollar.index, msg: "未閉じの '$$'（ディスプレイ数式）" });
+  }
+  while (stack.length > 0) {
+    const u = stack.pop();
+    issues.push({ line: u.line, col: u.col, index: u.index, msg: `未閉じの '${u.open}'（${u.expect} が必要）` });
+  }
+
+  issues.sort((a, b) => a.index - b.index);
+  return issues;
+}
+
+// ---------------------------------------------------------------------------
+// DOM References
+// ---------------------------------------------------------------------------
+const workspace = document.getElementById('workspace');
+const leftPane = document.getElementById('leftPane');
+const mainSplitter = document.getElementById('mainSplitter');
+const fileSidebar = document.getElementById('fileSidebar');
+const sidebarSplitter = document.getElementById('sidebarSplitter');
+const toggleSidebarBtn = document.getElementById('toggleSidebarBtn');
+const fileListEl = document.getElementById('fileList');
+const fileCountEl = document.getElementById('fileCount');
+const newFileBtn = document.getElementById('newFileBtn');
+const uploadFileBtn = document.getElementById('uploadFileBtn');
+const fileInput = document.getElementById('fileInput');
+const activeFileLabel = document.getElementById('activeFileLabel');
+const downloadCurrentBtn = document.getElementById('downloadCurrentBtn');
+const editorWrap = document.getElementById('editorWrap');
 const editor = document.getElementById('editor');
+const binaryPreview = document.getElementById('binaryPreview');
+const acPopup = document.getElementById('acPopup');
+const diagBar = document.getElementById('diagBar');
+const cursorPosEl = document.getElementById('cursorPos');
+const logSplitter = document.getElementById('logSplitter');
+const logBox = document.getElementById('logBox');
+const logToggle = document.getElementById('logToggle');
+const logCaret = document.getElementById('logCaret');
+const logOutput = document.getElementById('logOutput');
 const engineSelect = document.getElementById('engineSelect');
 const passesSelect = document.getElementById('passesSelect');
 const templateSelect = document.getElementById('templateSelect');
 const compileBtn = document.getElementById('compileBtn');
 const downloadPdfBtn = document.getElementById('downloadPdfBtn');
-const downloadTexBtn = document.getElementById('downloadTexBtn');
+const downloadZipBtn = document.getElementById('downloadZipBtn');
 const clearCacheBtn = document.getElementById('clearCacheBtn');
 const statusDot = document.getElementById('statusDot');
 const statusText = document.getElementById('statusText');
 const timingText = document.getElementById('timingText');
-const logBox = document.getElementById('logBox');
-const logToggle = document.getElementById('logToggle');
-const logCaret = document.getElementById('logCaret');
-const logOutput = document.getElementById('logOutput');
 const pdfFrame = document.getElementById('pdfFrame');
 const pdfMeta = document.getElementById('pdfMeta');
 const emptyState = document.getElementById('emptyState');
@@ -294,8 +991,762 @@ const overlayStage = document.getElementById('overlayStage');
 const overlayDetail = document.getElementById('overlayDetail');
 const progressFill = document.getElementById('progressFill');
 
-editor.value = TEMPLATES.uplatex_physics;
+// ---------------------------------------------------------------------------
+// Multi-file Project State
+// ---------------------------------------------------------------------------
+const TEXT_EXTS = new Set(['tex', 'sty', 'cls', 'bib', 'bst', 'cfg', 'def', 'fd', 'clo', 'txt', 'md', 'lua', 'csv', 'tsv', 'json', 'yml', 'yaml', 'dat']);
+const IMG_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'pdf', 'eps']);
 
+let projectFiles = new Map();
+let mainFile = 'main.tex';
+let activeFile = 'main.tex';
+let activeBinaryPreviewUrl = null;
+let cachedSymbols = { commands: [], envs: [], labels: [] };
+
+function sanitizePath(raw) {
+  return String(raw || '')
+    .replace(/\\/g, '/')
+    .replace(/^\/+/, '')
+    .split('/')
+    .filter((s) => s && s !== '.' && s !== '..')
+    .join('/');
+}
+
+function getExt(path) {
+  const i = path.lastIndexOf('.');
+  return i >= 0 ? path.slice(i + 1).toLowerCase() : '';
+}
+
+function isTextFile(path) {
+  return TEXT_EXTS.has(getExt(path));
+}
+
+function refreshSymbols() {
+  syncEditorToState();
+  cachedSymbols = scanProjectSymbols(projectFiles, mainFile);
+}
+
+function loadProject(filesArr, mainPath) {
+  projectFiles.clear();
+  for (const f of filesArr) {
+    const p = sanitizePath(f.path);
+    if (!p) continue;
+    const kind = typeof f.content === 'string' ? 'text' : 'binary';
+    projectFiles.set(p, { path: p, kind, content: f.content });
+  }
+  mainFile = projectFiles.has(mainPath) ? mainPath : Array.from(projectFiles.keys())[0];
+  activeFile = mainFile;
+  renderFileList();
+  openFileInEditor(activeFile);
+  refreshSymbols();
+}
+
+function syncEditorToState() {
+  const f = projectFiles.get(activeFile);
+  if (f && f.kind === 'text') {
+    f.content = editor.value;
+  }
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function openFileInEditor(path) {
+  if (!projectFiles.has(path)) return;
+  syncEditorToState();
+  hideAutocomplete();
+  activeFile = path;
+  const f = projectFiles.get(path);
+  activeFileLabel.textContent = path + (path === mainFile ? ' (主ファイル)' : '');
+
+  if (activeBinaryPreviewUrl) {
+    URL.revokeObjectURL(activeBinaryPreviewUrl);
+    activeBinaryPreviewUrl = null;
+  }
+
+  if (f.kind === 'text') {
+    editor.style.display = 'block';
+    binaryPreview.classList.remove('visible');
+    binaryPreview.innerHTML = '';
+    editor.value = f.content;
+    updateDiagnosticsNow();
+    updateCursorPos();
+  } else {
+    editor.style.display = 'none';
+    binaryPreview.classList.add('visible');
+    const ext = getExt(path);
+    const kb = (f.content.byteLength / 1024).toFixed(1);
+    binaryPreview.innerHTML = '';
+    if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'].includes(ext)) {
+      const mime = ext === 'svg' ? 'image/svg+xml' : `image/${ext === 'jpg' ? 'jpeg' : ext}`;
+      const blob = new Blob([f.content], { type: mime });
+      activeBinaryPreviewUrl = URL.createObjectURL(blob);
+      const img = document.createElement('img');
+      img.src = activeBinaryPreviewUrl;
+      img.alt = path;
+      binaryPreview.appendChild(img);
+    }
+    const info = document.createElement('div');
+    info.innerHTML = `<strong>${escapeHtml(path)}</strong><br/>バイナリファイル（${kb} KB）<br/><small>コンパイル時に <code>/work/${escapeHtml(path)}</code> へ自動配置されます</small>`;
+    binaryPreview.appendChild(info);
+    diagBar.innerHTML = '<span style="color:var(--muted)">バイナリ表示中</span>';
+  }
+  renderFileList();
+}
+
+function renderFileList() {
+  const entries = Array.from(projectFiles.values()).sort((a, b) => {
+    if (a.path === mainFile) return -1;
+    if (b.path === mainFile) return 1;
+    return a.path.localeCompare(b.path);
+  });
+  fileCountEl.textContent = String(entries.length);
+  fileListEl.innerHTML = '';
+
+  for (const f of entries) {
+    const row = document.createElement('div');
+    row.className = 'file-item' + (f.path === activeFile ? ' active' : '');
+    row.title = f.path;
+    row.addEventListener('click', () => openFileInEditor(f.path));
+
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'file-name';
+    nameSpan.textContent = f.path;
+    row.appendChild(nameSpan);
+
+    if (f.path === mainFile) {
+      const tag = document.createElement('span');
+      tag.className = 'main-tag';
+      tag.textContent = 'MAIN';
+      row.appendChild(tag);
+    } else if (f.kind === 'binary') {
+      const tag = document.createElement('span');
+      tag.className = 'bin-tag';
+      tag.textContent = getExt(f.path).toUpperCase() || 'BIN';
+      row.appendChild(tag);
+    }
+
+    const btns = document.createElement('div');
+    btns.className = 'file-item-btns';
+
+    if (f.kind === 'text' && f.path.endsWith('.tex') && f.path !== mainFile) {
+      const starBtn = document.createElement('button');
+      starBtn.className = 'mini-btn';
+      starBtn.textContent = '★';
+      starBtn.title = 'コンパイル対象（主ファイル）に設定';
+      starBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        mainFile = f.path;
+        if (activeFile === f.path) activeFileLabel.textContent = f.path + ' (主ファイル)';
+        renderFileList();
+        refreshSymbols();
+      });
+      btns.appendChild(starBtn);
+    }
+
+    const renBtn = document.createElement('button');
+    renBtn.className = 'mini-btn';
+    renBtn.textContent = '✎';
+    renBtn.title = '名前変更 / パス変更';
+    renBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const next = sanitizePath(prompt('新しいファイルパスを入力してください（例: sections/ch1.tex）', f.path));
+      if (!next || next === f.path) return;
+      if (projectFiles.has(next)) { alert('同名のファイルがすでに存在します: ' + next); return; }
+      syncEditorToState();
+      projectFiles.delete(f.path);
+      f.path = next;
+      projectFiles.set(next, f);
+      if (mainFile === row.title) mainFile = next;
+      if (activeFile === row.title) activeFile = next;
+      openFileInEditor(activeFile);
+      refreshSymbols();
+    });
+    btns.appendChild(renBtn);
+
+    if (projectFiles.size > 1) {
+      const delBtn = document.createElement('button');
+      delBtn.className = 'mini-btn del';
+      delBtn.textContent = '×';
+      delBtn.title = '削除';
+      delBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!confirm(`「${f.path}」を削除しますか？`)) return;
+        projectFiles.delete(f.path);
+        if (mainFile === f.path) {
+          const nextTex = Array.from(projectFiles.keys()).find((k) => k.endsWith('.tex'));
+          mainFile = nextTex || Array.from(projectFiles.keys())[0];
+        }
+        if (activeFile === f.path) activeFile = mainFile;
+        openFileInEditor(activeFile);
+        refreshSymbols();
+      });
+      btns.appendChild(delBtn);
+    }
+
+    row.appendChild(btns);
+    fileListEl.appendChild(row);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Autocomplete Engine (Commands, Environments, \label, \input, Images, .sty)
+// ---------------------------------------------------------------------------
+let acState = { open: false, items: [], selected: 0, replaceStart: 0, replaceEnd: 0 };
+
+function computeCompletionContext(text, cursorPos, symbols, filesMap) {
+  const before = text.slice(0, cursorPos);
+  const lineStart = before.lastIndexOf('\n') + 1;
+  const lineBefore = before.slice(lineStart);
+
+  // 1. \begin{... or \end{...
+  let m = lineBefore.match(/\\(begin|end)\{([a-zA-Z0-9*_-]*)$/);
+  if (m) {
+    const query = m[2].toLowerCase();
+    const start = cursorPos - m[2].length;
+    const seen = new Set();
+    const list = [];
+    for (const e of symbols.envs) {
+      if (!seen.has(e.name) && e.name.toLowerCase().includes(query)) {
+        seen.add(e.name);
+        list.push({ label: e.name, insert: e.name + '}', desc: e.source });
+      }
+    }
+    for (const name of BUILTIN_ENVS) {
+      if (!seen.has(name) && name.toLowerCase().includes(query)) {
+        seen.add(name);
+        list.push({ label: name, insert: name + '}', desc: '環境' });
+      }
+    }
+    return { items: list.slice(0, 15), replaceStart: start, replaceEnd: cursorPos };
+  }
+
+  // 2. \ref{... / \eqref{... / \pageref{...
+  m = lineBefore.match(/\\(?:eq|page)?ref\{([^}\s]*)$/);
+  if (m) {
+    const query = m[1].toLowerCase();
+    const start = cursorPos - m[1].length;
+    const list = symbols.labels
+      .filter((l) => l.key.toLowerCase().includes(query))
+      .map((l) => ({ label: l.key, insert: l.key + '}', desc: l.source }));
+    return { items: list.slice(0, 15), replaceStart: start, replaceEnd: cursorPos };
+  }
+
+  // 3. \input{... / \include{...
+  m = lineBefore.match(/\\(?:input|include)\{([^}\s]*)$/);
+  if (m) {
+    const query = m[1].toLowerCase();
+    const start = cursorPos - m[1].length;
+    const list = Array.from(filesMap.keys())
+      .filter((p) => p.endsWith('.tex') && p.toLowerCase().includes(query))
+      .map((p) => ({ label: p, insert: p + '}', desc: 'プロジェクトTeX' }));
+    return { items: list.slice(0, 15), replaceStart: start, replaceEnd: cursorPos };
+  }
+
+  // 4. \includegraphics[...]{...
+  m = lineBefore.match(/\\includegraphics(?:\[[^\]]*\])?\{([^}\s]*)$/);
+  if (m) {
+    const query = m[1].toLowerCase();
+    const start = cursorPos - m[1].length;
+    const list = Array.from(filesMap.keys())
+      .filter((p) => IMG_EXTS.has(getExt(p)) && p.toLowerCase().includes(query))
+      .map((p) => ({ label: p, insert: p + '}', desc: '画像/PDF' }));
+    return { items: list.slice(0, 15), replaceStart: start, replaceEnd: cursorPos };
+  }
+
+  // 5. \usepackage[...]{...
+  m = lineBefore.match(/\\usepackage(?:\[[^\]]*\])?\{(?:[^}]*,)?\s*([a-zA-Z0-9_-]*)$/);
+  if (m) {
+    const query = m[1].toLowerCase();
+    const start = cursorPos - m[1].length;
+    const localStys = Array.from(filesMap.keys())
+      .filter((p) => p.endsWith('.sty'))
+      .map((p) => p.replace(/\.sty$/, ''));
+    const seen = new Set();
+    const list = [];
+    for (const s of localStys) {
+      if (!seen.has(s) && s.toLowerCase().includes(query)) {
+        seen.add(s);
+        list.push({ label: s, insert: s, desc: 'ローカル .sty' });
+      }
+    }
+    for (const p of BUILTIN_PACKAGES) {
+      if (!seen.has(p) && p.toLowerCase().includes(query)) {
+        seen.add(p);
+        list.push({ label: p, insert: p, desc: 'パッケージ' });
+      }
+    }
+    return { items: list.slice(0, 15), replaceStart: start, replaceEnd: cursorPos };
+  }
+
+  // 6. General LaTeX command: \foo
+  m = lineBefore.match(/(\\[a-zA-Z@*]{1,})$/);
+  if (m) {
+    const query = m[1].toLowerCase();
+    const start = cursorPos - m[1].length;
+    const seen = new Set();
+    const list = [];
+    // Project-defined commands (from main + \input + .sty) first!
+    for (const c of symbols.commands) {
+      if (c.label.toLowerCase().startsWith(query) || c.label.toLowerCase().includes(query)) {
+        seen.add(c.label);
+        list.push({ label: c.label, insert: c.insert, desc: c.source, rank: c.label.toLowerCase().startsWith(query) ? 0 : 2 });
+      }
+    }
+    for (const c of BUILTIN_COMMANDS) {
+      if (!seen.has(c.label) && (c.label.toLowerCase().startsWith(query) || c.label.toLowerCase().includes(query))) {
+        seen.add(c.label);
+        list.push({ label: c.label, insert: c.insert, desc: c.desc, rank: c.label.toLowerCase().startsWith(query) ? 1 : 3 });
+      }
+    }
+    list.sort((a, b) => a.rank - b.rank || a.label.localeCompare(b.label));
+    return { items: list.slice(0, 15), replaceStart: start, replaceEnd: cursorPos };
+  }
+
+  return null;
+}
+
+function getCaretCoordinates(textarea, pos) {
+  const mirror = document.createElement('div');
+  const style = getComputedStyle(textarea);
+  const props = [
+    'boxSizing', 'width', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
+    'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth',
+    'fontStyle', 'fontVariant', 'fontWeight', 'fontSize', 'lineHeight', 'fontFamily',
+    'letterSpacing', 'tabSize', 'whiteSpace', 'wordWrap',
+  ];
+  mirror.style.position = 'absolute';
+  mirror.style.visibility = 'hidden';
+  mirror.style.top = '0';
+  mirror.style.left = '-9999px';
+  mirror.style.whiteSpace = 'pre-wrap';
+  mirror.style.wordBreak = 'break-word';
+  for (const p of props) mirror.style[p] = style[p];
+  mirror.textContent = textarea.value.slice(0, pos);
+  const span = document.createElement('span');
+  span.textContent = textarea.value.slice(pos) || '.';
+  mirror.appendChild(span);
+  document.body.appendChild(mirror);
+  const left = span.offsetLeft - textarea.scrollLeft;
+  const top = span.offsetTop - textarea.scrollTop + parseFloat(style.lineHeight || 22);
+  document.body.removeChild(mirror);
+  return { left, top };
+}
+
+function hideAutocomplete() {
+  acState.open = false;
+  acPopup.classList.remove('visible');
+}
+
+function renderAutocomplete() {
+  if (!acState.open || acState.items.length === 0) { hideAutocomplete(); return; }
+  acPopup.innerHTML = '';
+  acState.items.forEach((item, idx) => {
+    const el = document.createElement('div');
+    el.className = 'ac-item' + (idx === acState.selected ? ' selected' : '');
+    el.innerHTML = `<span class="ac-label">${escapeHtml(item.label)}</span><span class="ac-meta">${escapeHtml(item.desc || '')}</span>`;
+    el.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      acceptAutocomplete(idx);
+    });
+    acPopup.appendChild(el);
+  });
+
+  const coords = getCaretCoordinates(editor, editor.selectionStart);
+  const wrapRect = editorWrap.getBoundingClientRect();
+  const maxLeft = Math.max(8, wrapRect.width - 260);
+  const left = Math.max(8, Math.min(maxLeft, coords.left));
+  const popupH = Math.min(220, acState.items.length * 29 + 12);
+  const top = coords.top + popupH > wrapRect.height - 8
+    ? Math.max(6, coords.top - popupH - 24)
+    : Math.max(6, coords.top);
+  acPopup.style.left = left + 'px';
+  acPopup.style.top = top + 'px';
+  acPopup.classList.add('visible');
+
+  const selEl = acPopup.children[acState.selected];
+  if (selEl) selEl.scrollIntoView({ block: 'nearest' });
+}
+
+function insertSnippetAt(start, end, snippet) {
+  const cursorMarker = snippet.indexOf('$0');
+  const clean = cursorMarker >= 0 ? snippet.replace('$0', '') : snippet;
+  const val = editor.value;
+  // Avoid duplicating closing '}' if already right after cursor
+  let actualEnd = end;
+  if (clean.endsWith('}') && val[end] === '}') actualEnd = end + 1;
+  editor.value = val.slice(0, start) + clean + val.slice(actualEnd);
+  const newPos = cursorMarker >= 0 ? start + cursorMarker : start + clean.length;
+  editor.selectionStart = editor.selectionEnd = newPos;
+  editor.focus();
+  onEditorMutated();
+}
+
+function acceptAutocomplete(index = acState.selected) {
+  const item = acState.items[index];
+  if (!item) return;
+  const start = acState.replaceStart;
+  const end = acState.replaceEnd;
+  hideAutocomplete();
+  insertSnippetAt(start, end, item.insert);
+}
+
+function triggerAutocomplete() {
+  const f = projectFiles.get(activeFile);
+  if (!f || f.kind !== 'text') { hideAutocomplete(); return; }
+  const ctx = computeCompletionContext(editor.value, editor.selectionStart, cachedSymbols, projectFiles);
+  if (!ctx || ctx.items.length === 0) { hideAutocomplete(); return; }
+  acState = { open: true, items: ctx.items, selected: 0, replaceStart: ctx.replaceStart, replaceEnd: ctx.replaceEnd };
+  renderAutocomplete();
+}
+
+// Try expanding \begin{env} on Tab key -> inserts template + \end{env}
+function tryExpandBeginEnvOnTab() {
+  const pos = editor.selectionStart;
+  if (pos !== editor.selectionEnd) return false;
+  const val = editor.value;
+  const lineStart = val.lastIndexOf('\n', pos - 1) + 1;
+  const lineBefore = val.slice(lineStart, pos);
+  const m = lineBefore.match(/^([ \t]*)\\begin\{([a-zA-Z0-9*_-]+)\}(\[[^\]]*\]|\{[^}]*\})*$/);
+  if (!m) return false;
+
+  const indent = m[1];
+  const envName = m[2];
+  const hasExtraArgs = Boolean(m[3]);
+  // If the very next non-empty line already closes this environment immediately, skip
+  const after = val.slice(pos);
+  if (new RegExp(`^\\s*\\\\end\\{${envName.replace('*', '\\*')}\\}`).test(after)) {
+    return false;
+  }
+
+  const tpl = buildEnvTemplate(envName, indent, hasExtraArgs);
+  insertSnippetAt(pos, pos, tpl.body);
+  // If figure template placed cursor inside \includegraphics[...]{|}, show image candidates if any
+  if (envName === 'figure' || envName === 'figure*') {
+    triggerAutocomplete();
+  }
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Live Diagnostics & Cursor Indicator
+// ---------------------------------------------------------------------------
+let lintTimer = null;
+let symbolTimer = null;
+
+function updateCursorPos() {
+  const pos = editor.selectionStart || 0;
+  const before = editor.value.slice(0, pos);
+  const lines = before.split('\n');
+  cursorPosEl.textContent = `L${lines.length}:${lines[lines.length - 1].length + 1}`;
+}
+
+function updateDiagnosticsNow() {
+  const f = projectFiles.get(activeFile);
+  if (!f || f.kind !== 'text') return;
+  const issues = lintTexDelimiters(editor.value);
+  diagBar.innerHTML = '';
+
+  if (issues.length === 0) {
+    const ok = document.createElement('span');
+    ok.className = 'diag-ok';
+    ok.textContent = '括弧・環境: 異常なし';
+    diagBar.appendChild(ok);
+  } else {
+    const badge = document.createElement('span');
+    badge.className = 'diag-err-badge';
+    badge.textContent = `指摘 ${issues.length}件`;
+    diagBar.appendChild(badge);
+
+    for (const iss of issues.slice(0, 6)) {
+      const chip = document.createElement('button');
+      chip.className = 'diag-chip';
+      chip.textContent = `L${iss.line}:${iss.col} ${iss.msg}`;
+      chip.title = 'クリックで該当箇所へジャンプ';
+      chip.addEventListener('click', () => {
+        editor.focus();
+        editor.selectionStart = iss.index;
+        editor.selectionEnd = Math.min(editor.value.length, iss.index + 1);
+        const linesBefore = editor.value.slice(0, iss.index).split('\n').length - 1;
+        const lineH = parseFloat(getComputedStyle(editor).lineHeight || 22);
+        editor.scrollTop = Math.max(0, linesBefore * lineH - editor.clientHeight / 3);
+        updateCursorPos();
+      });
+      diagBar.appendChild(chip);
+    }
+  }
+  diagBar.appendChild(cursorPosEl);
+  updateCursorPos();
+}
+
+function onEditorMutated() {
+  syncEditorToState();
+  clearTimeout(lintTimer);
+  lintTimer = setTimeout(updateDiagnosticsNow, 180);
+  clearTimeout(symbolTimer);
+  symbolTimer = setTimeout(refreshSymbols, 500);
+}
+
+// ---------------------------------------------------------------------------
+// Zero-dependency ZIP Reader & Writer
+// ---------------------------------------------------------------------------
+async function extractZipFile(arrayBuffer) {
+  const bytes = new Uint8Array(arrayBuffer);
+  const view = new DataView(arrayBuffer);
+  const dec = new TextDecoder();
+  let eocd = -1;
+  for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65558); i--) {
+    if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) throw new Error('有効なZIPアーカイブではありません');
+  const cdCount = view.getUint16(eocd + 10, true);
+  let off = view.getUint32(eocd + 16, true);
+  const extracted = [];
+
+  for (let n = 0; n < cdCount; n++) {
+    if (view.getUint32(off, true) !== 0x02014b50) break;
+    const method = view.getUint16(off + 10, true);
+    const compSize = view.getUint32(off + 20, true);
+    const nameLen = view.getUint16(off + 28, true);
+    const extraLen = view.getUint16(off + 30, true);
+    const commentLen = view.getUint16(off + 32, true);
+    const localOff = view.getUint32(off + 42, true);
+    const name = dec.decode(bytes.subarray(off + 46, off + 46 + nameLen));
+    off += 46 + nameLen + extraLen + commentLen;
+
+    if (name.endsWith('/') || name.startsWith('__MACOSX/') || name.endsWith('.DS_Store')) continue;
+    const lNameLen = view.getUint16(localOff + 26, true);
+    const lExtraLen = view.getUint16(localOff + 28, true);
+    const dataStart = localOff + 30 + lNameLen + lExtraLen;
+    const rawSlice = bytes.subarray(dataStart, dataStart + compSize);
+
+    let outBytes;
+    if (method === 0) {
+      outBytes = new Uint8Array(rawSlice);
+    } else if (method === 8) {
+      const ds = new DecompressionStream('deflate-raw');
+      const stream = new Blob([rawSlice]).stream().pipeThrough(ds);
+      outBytes = new Uint8Array(await new Response(stream).arrayBuffer());
+    } else {
+      continue;
+    }
+    extracted.push({ path: sanitizePath(name), bytes: outBytes });
+  }
+
+  if (extracted.length > 0 && extracted.every((e) => e.path.includes('/'))) {
+    const firstRoot = extracted[0].path.split('/')[0] + '/';
+    if (extracted.every((e) => e.path.startsWith(firstRoot))) {
+      for (const e of extracted) e.path = e.path.slice(firstRoot.length);
+    }
+  }
+  return extracted.filter((e) => e.path);
+}
+
+const CRC32_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    t[i] = c >>> 0;
+  }
+  return t;
+})();
+
+function crc32(bytes) {
+  let c = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) c = CRC32_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function buildZipBlob(filesMap) {
+  const enc = new TextEncoder();
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+  let count = 0;
+
+  for (const f of filesMap.values()) {
+    const nameBytes = enc.encode(f.path);
+    const dataBytes = f.kind === 'text' ? enc.encode(f.content) : f.content;
+    const crc = crc32(dataBytes);
+
+    const lh = new ArrayBuffer(30);
+    const lv = new DataView(lh);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint16(6, 0x0800, true);
+    lv.setUint16(8, 0, true);
+    lv.setUint32(14, crc, true);
+    lv.setUint32(18, dataBytes.byteLength, true);
+    lv.setUint32(22, dataBytes.byteLength, true);
+    lv.setUint16(26, nameBytes.byteLength, true);
+    localParts.push(lh, nameBytes, dataBytes);
+
+    const ch = new ArrayBuffer(46);
+    const cv = new DataView(ch);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint16(8, 0x0800, true);
+    cv.setUint16(10, 0, true);
+    cv.setUint32(16, crc, true);
+    cv.setUint32(20, dataBytes.byteLength, true);
+    cv.setUint32(24, dataBytes.byteLength, true);
+    cv.setUint16(28, nameBytes.byteLength, true);
+    cv.setUint32(42, offset, true);
+    centralParts.push(ch, nameBytes);
+
+    offset += 30 + nameBytes.byteLength + dataBytes.byteLength;
+    count++;
+  }
+
+  let cdSize = 0;
+  for (const p of centralParts) cdSize += p.byteLength;
+  const eocd = new ArrayBuffer(22);
+  const ev = new DataView(eocd);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, count, true);
+  ev.setUint16(10, count, true);
+  ev.setUint32(12, cdSize, true);
+  ev.setUint32(16, offset, true);
+
+  return new Blob([...localParts, ...centralParts, eocd], { type: 'application/zip' });
+}
+
+async function importUploadedFiles(fileList) {
+  syncEditorToState();
+  const dec = new TextDecoder();
+  let lastOpened = null;
+  for (const file of Array.from(fileList)) {
+    const buf = await file.arrayBuffer();
+    if (file.name.toLowerCase().endsWith('.zip')) {
+      try {
+        const items = await extractZipFile(buf);
+        for (const item of items) {
+          if (isTextFile(item.path)) {
+            projectFiles.set(item.path, { path: item.path, kind: 'text', content: dec.decode(item.bytes) });
+          } else {
+            projectFiles.set(item.path, { path: item.path, kind: 'binary', content: item.bytes });
+          }
+        }
+        const mainCand = items.find((i) => i.path === 'main.tex') || items.find((i) => i.path.endsWith('.tex'));
+        if (mainCand) { mainFile = mainCand.path; lastOpened = mainCand.path; }
+      } catch (err) {
+        alert('ZIP展開エラー: ' + err.message);
+      }
+    } else {
+      const rel = sanitizePath(file.webkitRelativePath || file.name);
+      if (!rel) continue;
+      if (isTextFile(rel)) {
+        projectFiles.set(rel, { path: rel, kind: 'text', content: dec.decode(new Uint8Array(buf)) });
+      } else {
+        projectFiles.set(rel, { path: rel, kind: 'binary', content: new Uint8Array(buf) });
+      }
+      lastOpened = rel;
+    }
+  }
+  renderFileList();
+  refreshSymbols();
+  if (lastOpened && projectFiles.has(lastOpened)) openFileInEditor(lastOpened);
+}
+
+// ---------------------------------------------------------------------------
+// Resizable Splitters (Pointer Events: Mouse + Touch / iPad)
+// ---------------------------------------------------------------------------
+function setupMainSplitter() {
+  const saved = Number(localStorage.getItem('bts_split_ratio'));
+  if (saved >= 18 && saved <= 82) leftPane.style.flex = `0 0 ${saved}%`;
+
+  let dragging = false;
+  mainSplitter.addEventListener('pointerdown', (e) => {
+    dragging = true;
+    mainSplitter.classList.add('active');
+    document.body.classList.add('resizing');
+    mainSplitter.setPointerCapture(e.pointerId);
+  });
+  mainSplitter.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const rect = workspace.getBoundingClientRect();
+    const isNarrow = window.innerWidth <= 900;
+    let pct = isNarrow
+      ? ((e.clientY - rect.top) / rect.height) * 100
+      : ((e.clientX - rect.left) / rect.width) * 100;
+    pct = Math.max(18, Math.min(82, pct));
+    leftPane.style.flex = `0 0 ${pct.toFixed(2)}%`;
+    try { localStorage.setItem('bts_split_ratio', pct.toFixed(2)); } catch (_) {}
+  });
+  const endDrag = (e) => {
+    if (!dragging) return;
+    dragging = false;
+    mainSplitter.classList.remove('active');
+    document.body.classList.remove('resizing');
+    try { mainSplitter.releasePointerCapture(e.pointerId); } catch (_) {}
+  };
+  mainSplitter.addEventListener('pointerup', endDrag);
+  mainSplitter.addEventListener('pointercancel', endDrag);
+  mainSplitter.addEventListener('dblclick', () => {
+    leftPane.style.flex = '0 0 50%';
+    try { localStorage.setItem('bts_split_ratio', '50'); } catch (_) {}
+  });
+}
+
+function setupSidebarSplitter() {
+  let dragging = false;
+  sidebarSplitter.addEventListener('pointerdown', (e) => {
+    dragging = true;
+    sidebarSplitter.classList.add('active');
+    document.body.classList.add('resizing');
+    sidebarSplitter.setPointerCapture(e.pointerId);
+  });
+  sidebarSplitter.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const rect = leftPane.getBoundingClientRect();
+    fileSidebar.style.width = Math.round(Math.max(130, Math.min(360, e.clientX - rect.left))) + 'px';
+  });
+  const endDrag = (e) => {
+    if (!dragging) return;
+    dragging = false;
+    sidebarSplitter.classList.remove('active');
+    document.body.classList.remove('resizing');
+    try { sidebarSplitter.releasePointerCapture(e.pointerId); } catch (_) {}
+  };
+  sidebarSplitter.addEventListener('pointerup', endDrag);
+  sidebarSplitter.addEventListener('pointercancel', endDrag);
+}
+
+function setupLogSplitter() {
+  let dragging = false;
+  logSplitter.addEventListener('pointerdown', (e) => {
+    if (logBox.classList.contains('collapsed')) return;
+    dragging = true;
+    logSplitter.classList.add('active');
+    document.body.classList.add('resizing');
+    logSplitter.setPointerCapture(e.pointerId);
+  });
+  logSplitter.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const rect = leftPane.getBoundingClientRect();
+    logBox.style.height = Math.round(Math.max(60, Math.min(rect.height * 0.55, rect.bottom - e.clientY))) + 'px';
+  });
+  const endDrag = (e) => {
+    if (!dragging) return;
+    dragging = false;
+    logSplitter.classList.remove('active');
+    document.body.classList.remove('resizing');
+    try { logSplitter.releasePointerCapture(e.pointerId); } catch (_) {}
+  };
+  logSplitter.addEventListener('pointerup', endDrag);
+  logSplitter.addEventListener('pointercancel', endDrag);
+}
+
+setupMainSplitter();
+setupSidebarSplitter();
+setupLogSplitter();
+
+// ---------------------------------------------------------------------------
+// Worker & Compile Wiring
+// ---------------------------------------------------------------------------
 let worker = new Worker('./compiler_worker.js');
 let currentPdfBlobUrl = null;
 let currentPdfBytes = null;
@@ -318,9 +1769,7 @@ function setOverlay(visible, stage = '', pct = 0, detail = '') {
 worker.onmessage = (ev) => {
   const msg = ev.data || {};
   if (msg.type === 'status') {
-    if (msg.cachedCount > 0) {
-      setStatus('ok', `キャッシュ済 (${msg.cachedCount}件)`);
-    }
+    if (msg.cachedCount > 0) setStatus('ok', `キャッシュ済 (${msg.cachedCount}件)`);
     return;
   }
   if (msg.type === 'cacheCleared') {
@@ -349,7 +1798,7 @@ worker.onmessage = (ev) => {
       emptyState.style.display = 'none';
       downloadPdfBtn.disabled = false;
       const kb = (currentPdfBytes.byteLength / 1024).toFixed(1);
-      pdfMeta.textContent = `${kb} KB (${msg.engine})`;
+      pdfMeta.textContent = `${kb} KB (${msg.engine} / ${msg.mainFile || mainFile})`;
       const detail = msg.engine === 'uplatex'
         ? `TeX ${(t.texMs / 1000).toFixed(2)}s + PDF ${(t.dviMs / 1000).toFixed(2)}s / 計 ${(t.totalMs / 1000).toFixed(2)}s`
         : `LuaLaTeX ${(t.texMs / 1000).toFixed(2)}s / 計 ${(t.totalMs / 1000).toFixed(2)}s`;
@@ -375,53 +1824,178 @@ worker.onerror = (err) => {
 
 function runCompile() {
   if (isCompiling) return;
+  syncEditorToState();
+  hideAutocomplete();
   isCompiling = true;
   compileBtn.disabled = true;
   window.__lastCompileResult = null;
   const engine = engineSelect.value;
   const passes = Number(passesSelect.value) || 1;
+  const filesPayload = Array.from(projectFiles.values()).map((f) => ({
+    path: f.path,
+    content: f.kind === 'binary' ? new Uint8Array(f.content) : f.content,
+  }));
   setStatus('busy', 'コンパイル中...');
-  setOverlay(true, 'コンパイル開始', 5, engine);
-  worker.postMessage({ type: 'compile', engine, source: editor.value, passes });
+  setOverlay(true, 'コンパイル開始', 5, `${engine} (${mainFile} / ${filesPayload.length}ファイル)`);
+  worker.postMessage({ type: 'compile', engine, files: filesPayload, mainFile, passes });
 }
 
+// ---------------------------------------------------------------------------
+// Editor & UI Event Listeners
+// ---------------------------------------------------------------------------
 compileBtn.addEventListener('click', runCompile);
+
+toggleSidebarBtn.addEventListener('click', () => {
+  const hidden = fileSidebar.classList.toggle('hidden');
+  sidebarSplitter.style.display = hidden ? 'none' : '';
+});
+
+newFileBtn.addEventListener('click', () => {
+  const raw = prompt('新規ファイル名を入力してください（サブフォルダ可: sections/sec1.tex, macros.sty 等）', 'sections/part1.tex');
+  const p = sanitizePath(raw);
+  if (!p) return;
+  if (projectFiles.has(p)) { openFileInEditor(p); return; }
+  syncEditorToState();
+  projectFiles.set(p, { path: p, kind: 'text', content: '' });
+  openFileInEditor(p);
+  refreshSymbols();
+});
+
+uploadFileBtn.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', async () => {
+  if (fileInput.files && fileInput.files.length > 0) {
+    await importUploadedFiles(fileInput.files);
+    fileInput.value = '';
+  }
+});
+
+fileSidebar.addEventListener('dragover', (e) => { e.preventDefault(); fileSidebar.classList.add('dragover'); });
+fileSidebar.addEventListener('dragleave', () => fileSidebar.classList.remove('dragover'));
+fileSidebar.addEventListener('drop', async (e) => {
+  e.preventDefault();
+  fileSidebar.classList.remove('dragover');
+  if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+    await importUploadedFiles(e.dataTransfer.files);
+  }
+});
 
 templateSelect.addEventListener('change', () => {
   const key = templateSelect.value;
-  if (TEMPLATES[key]) {
-    editor.value = TEMPLATES[key];
+  if (PROJECT_TEMPLATES[key]) {
+    const pt = PROJECT_TEMPLATES[key];
+    loadProject(pt.files, pt.mainFile);
+    engineSelect.value = pt.engine;
+  } else if (TEMPLATES[key]) {
+    loadProject([{ path: 'main.tex', content: TEMPLATES[key] }], 'main.tex');
     engineSelect.value = key.startsWith('lualatex') ? 'lualatex' : 'uplatex';
   }
 });
 
+editor.addEventListener('input', () => {
+  onEditorMutated();
+  updateCursorPos();
+  triggerAutocomplete();
+});
+
+editor.addEventListener('click', () => {
+  updateCursorPos();
+  hideAutocomplete();
+});
+
+editor.addEventListener('keyup', (e) => {
+  if (['ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'].includes(e.key)) {
+    updateCursorPos();
+    hideAutocomplete();
+  }
+});
+
+editor.addEventListener('blur', () => {
+  setTimeout(hideAutocomplete, 150);
+});
+
 editor.addEventListener('keydown', (e) => {
+  // Compile shortcut
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
     e.preventDefault();
     runCompile();
-  } else if (e.key === 'Tab') {
+    return;
+  }
+  // Manual completion shortcut
+  if (e.ctrlKey && e.code === 'Space') {
     e.preventDefault();
+    refreshSymbols();
+    triggerAutocomplete();
+    return;
+  }
+  // Autocomplete navigation
+  if (acState.open) {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      acState.selected = (acState.selected + 1) % acState.items.length;
+      renderAutocomplete();
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      acState.selected = (acState.selected - 1 + acState.items.length) % acState.items.length;
+      renderAutocomplete();
+      return;
+    }
+    if (e.key === 'Enter' || e.key === 'Tab') {
+      e.preventDefault();
+      acceptAutocomplete();
+      return;
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      hideAutocomplete();
+      return;
+    }
+  }
+  // Tab: expand \begin{xxx} (figure/table/etc. or \end{xxx}) or insert 2 spaces
+  if (e.key === 'Tab') {
+    e.preventDefault();
+    if (tryExpandBeginEnvOnTab()) return;
     const s = editor.selectionStart;
     const end = editor.selectionEnd;
     editor.value = editor.value.slice(0, s) + '  ' + editor.value.slice(end);
     editor.selectionStart = editor.selectionEnd = s + 2;
+    onEditorMutated();
+    updateCursorPos();
   }
 });
 
 downloadPdfBtn.addEventListener('click', () => {
   if (!currentPdfBytes) return;
+  const base = mainFile.replace(/\.tex$/i, '').split('/').pop() || 'output';
   const a = document.createElement('a');
   a.href = currentPdfBlobUrl;
-  a.download = engineSelect.value + '_output.pdf';
+  a.download = `${base}_${engineSelect.value}.pdf`;
   a.click();
 });
 
-downloadTexBtn.addEventListener('click', () => {
-  const blob = new Blob([editor.value], { type: 'text/plain;charset=utf-8' });
+downloadCurrentBtn.addEventListener('click', () => {
+  syncEditorToState();
+  const f = projectFiles.get(activeFile);
+  if (!f) return;
+  const blob = f.kind === 'text'
+    ? new Blob([f.content], { type: 'text/plain;charset=utf-8' })
+    : new Blob([f.content], { type: 'application/octet-stream' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'main.tex';
+  a.download = f.path.split('/').pop();
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+
+downloadZipBtn.addEventListener('click', () => {
+  syncEditorToState();
+  const blob = buildZipBlob(projectFiles);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'tex_project.zip';
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
@@ -436,6 +2010,8 @@ logToggle.addEventListener('click', () => {
   logCaret.textContent = collapsed ? '▲ 展開する' : '▼ 折りたたむ';
 });
 
+// Initialize default project
+loadProject([{ path: 'main.tex', content: TEMPLATES.uplatex_physics }], 'main.tex');
 worker.postMessage({ type: 'status' });
 window.__triggerCompile = runCompile;
 </script>

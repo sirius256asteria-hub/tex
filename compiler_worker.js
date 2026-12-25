@@ -1,4 +1,4 @@
-/* Browser-native Japanese LaTeX Web Worker (Standalone Static Deploy Edition: Manifest + Parallel Chunks + Gzip + IndexedDB) */
+/* Browser-native Japanese LaTeX Web Worker (Standalone Static Deploy Edition: Manifest + Parallel Chunks + Gzip + IndexedDB + Multi-file) */
 
 const DB_NAME = 'browser-tex-studio-v2';
 const STORE_NAME = 'assets';
@@ -166,7 +166,6 @@ async function fetchAssetFromManifest(assetId, label, basePct, spanPct) {
     }
   };
 
-  // Fetch all chunks in parallel, then concatenate in manifest order
   const chunkArrays = await Promise.all(
     entry.chunks.map((chunkName) => fetchSingleChunk('./assets/' + chunkName, onBytes))
   );
@@ -187,7 +186,6 @@ async function fetchAssetFromManifest(assetId, label, basePct, spanPct) {
     payloadBuffer = merged.buffer;
   }
 
-  // Persist compact transfer buffer in IndexedDB (keeps mobile/iPad storage footprint minimal)
   await idbSet(cacheKey, payloadBuffer);
   progress(label, basePct + spanPct, `${(totalBytes / 1048576).toFixed(1)} MB キャッシュ保存済`);
 
@@ -195,7 +193,7 @@ async function fetchAssetFromManifest(assetId, label, basePct, spanPct) {
 }
 
 // ---------------------------------------------------------------------------
-// Custom .pack.gz Unpacker (native DecompressionStream('gzip'))
+// Custom .pack.gz Unpacker & Virtual FS Helpers
 // ---------------------------------------------------------------------------
 async function unpackGzBundle(gzArrayBuffer) {
   const rawBuf = await gunzipArrayBuffer(gzArrayBuffer);
@@ -232,6 +230,70 @@ function writeFilesToFS(FS, files, prefix) {
     }
     try { FS.unlink(full); } catch (_) {}
     FS.writeFile(full, files[i][1]);
+  }
+}
+
+function sanitizeRelPath(p) {
+  const cleaned = String(p || '')
+    .replace(/\\/g, '/')
+    .replace(/^\/+/, '')
+    .split('/')
+    .filter((seg) => seg && seg !== '.' && seg !== '..')
+    .join('/');
+  return cleaned;
+}
+
+function normalizeProjectFiles(msg) {
+  const enc = new TextEncoder();
+  const normalized = [];
+  if (Array.isArray(msg.files) && msg.files.length > 0) {
+    for (const f of msg.files) {
+      const rel = sanitizeRelPath(f.path);
+      if (!rel) continue;
+      let bytes;
+      if (typeof f.content === 'string') {
+        bytes = enc.encode(f.content);
+      } else if (f.content instanceof Uint8Array) {
+        bytes = f.content;
+      } else if (f.content instanceof ArrayBuffer) {
+        bytes = new Uint8Array(f.content);
+      } else if (ArrayBuffer.isView(f.content)) {
+        bytes = new Uint8Array(f.content.buffer, f.content.byteOffset, f.content.byteLength);
+      } else {
+        bytes = enc.encode(String(f.content ?? ''));
+      }
+      normalized.push({ path: rel, bytes, isText: typeof f.content === 'string' });
+    }
+  } else if (typeof msg.source === 'string') {
+    normalized.push({ path: 'main.tex', bytes: enc.encode(msg.source), isText: true });
+  }
+  const mainFile = sanitizeRelPath(msg.mainFile || 'main.tex') || 'main.tex';
+  return { projectFiles: normalized, mainFile };
+}
+
+function mountProjectFilesToFS(FS, projectFiles, opts = {}) {
+  const { prependHeaderFor, headerText } = opts;
+  const enc = new TextEncoder();
+  const dirs = new Set(['/work']);
+  FS.mkdirTree('/work');
+  for (const f of projectFiles) {
+    const full = '/work/' + f.path;
+    const slash = full.lastIndexOf('/');
+    const dir = full.slice(0, slash);
+    if (!dirs.has(dir)) {
+      FS.mkdirTree(dir);
+      dirs.add(dir);
+    }
+    try { FS.unlink(full); } catch (_) {}
+    if (prependHeaderFor && f.path === prependHeaderFor && headerText) {
+      const hBytes = enc.encode(headerText);
+      const combined = new Uint8Array(hBytes.byteLength + f.bytes.byteLength);
+      combined.set(hBytes, 0);
+      combined.set(f.bytes, hBytes.byteLength);
+      FS.writeFile(full, combined);
+    } else {
+      FS.writeFile(full, f.bytes);
+    }
   }
 }
 
@@ -316,7 +378,6 @@ async function createFreshBusytex({ thisProgram, envOverrides, stdout, stderr })
   const savedIDB = self.indexedDB;
   const savedFetch = self.fetch;
   try {
-    // Force texlive-basic.js to skip its duplicate IndexedDB and serve our RAM-cached texliveBasicData directly
     Object.defineProperty(self, 'indexedDB', { value: undefined, configurable: true, writable: true });
   } catch (_) {}
   self.fetch = (input, init) => {
@@ -371,7 +432,7 @@ async function createFreshBusytex({ thisProgram, envOverrides, stdout, stderr })
 // ---------------------------------------------------------------------------
 // Compile with upLaTeX (euptex.wasm -> busytex xdvipdfmx)
 // ---------------------------------------------------------------------------
-async function compileUplatex(texSource, passes = 1) {
+async function compileUplatex(projectFiles, mainFile, passes = 1) {
   const tStart = performance.now();
   await ensureUplatexAssets();
 
@@ -395,7 +456,6 @@ async function compileUplatex(texSource, passes = 1) {
     stderr: dviStderr,
   });
 
-  // Cache TeX Live 2026 core files in RAM once so future upLaTeX compiles skip re-reading LZ4FS
   if (!tlCoreFilesCache) {
     const extracted = [];
     for (const sub of ['/texlive/texmf-dist/web2c', '/texlive/texmf-dist/tex', '/texlive/texmf-dist/fonts/tfm', '/texlive/texmf-dist/fonts/vf']) {
@@ -408,9 +468,11 @@ async function compileUplatex(texSource, passes = 1) {
   let texTotalMs = 0;
   let auxData = null;
   let tocData = null;
+  let lofData = null;
+  let lotData = null;
 
   for (let pass = 1; pass <= passes; pass++) {
-    progress('upLaTeX組版中', 30 + Math.round((pass - 1) * (35 / passes)), `パス ${pass}/${passes}`);
+    progress('upLaTeX組版中', 30 + Math.round((pass - 1) * (35 / passes)), `${mainFile} (パス ${pass}/${passes})`);
     const texStdout = [];
     const texStderr = [];
     const euptex = await createEuptex({
@@ -424,7 +486,7 @@ async function compileUplatex(texSource, passes = 1) {
           mod.ENV.TEXMFCNF = '/texlive/texmf-dist/web2c';
           mod.ENV.TEXMF = '{/texlive/texmf-jp,/texlive/texmf-dist}';
           mod.ENV.TEXFORMATS = '.:/texlive/texmf-var/web2c/euptex';
-          mod.ENV.TEXINPUTS = '.:/texlive/texmf-jp/tex/uplatex//:/texlive/texmf-jp/tex/platex//:/texlive/texmf-jp/tex/uptex//:/texlive/texmf-jp/tex/ptex//:/texlive/texmf-jp/tex/generic//:/texlive/texmf-dist/tex/latex//:/texlive/texmf-dist/tex/generic//:/texlive/texmf-dist/tex/plain//:';
+          mod.ENV.TEXINPUTS = './/:/texlive/texmf-jp/tex/uplatex//:/texlive/texmf-jp/tex/platex//:/texlive/texmf-jp/tex/uptex//:/texlive/texmf-jp/tex/ptex//:/texlive/texmf-jp/tex/generic//:/texlive/texmf-dist/tex/latex//:/texlive/texmf-dist/tex/generic//:/texlive/texmf-dist/tex/plain//:';
           mod.ENV.TFMFONTS = '.:/texlive/texmf-jp/fonts/tfm//:/texlive/texmf-dist/fonts/tfm//:';
           mod.ENV.VFFONTS = '.:/texlive/texmf-jp/fonts/vf//:/texlive/texmf-dist/fonts/vf//:';
         },
@@ -437,9 +499,7 @@ async function compileUplatex(texSource, passes = 1) {
     euptex.FS.writeFile('/texlive/bin/euptex', new Uint8Array([0]));
     euptex.FS.mkdirTree('/texlive/texmf-var/web2c/euptex');
     euptex.FS.writeFile('/texlive/texmf-var/web2c/euptex/uplatex.fmt', uplatexFmtBytes);
-    euptex.FS.mkdirTree('/work');
 
-    // Mount cached TL2026 core files + upLaTeX JP bundle
     const dirs = new Set();
     for (let i = 0; i < tlCoreFilesCache.length; i++) {
       const p = tlCoreFilesCache[i][0];
@@ -452,29 +512,30 @@ async function compileUplatex(texSource, passes = 1) {
     }
     writeFilesToFS(euptex.FS, jpUplatexFiles, '/texlive/texmf-jp');
 
-    euptex.FS.writeFile('/work/main.tex', texSource);
-    if (auxData) euptex.FS.writeFile('/work/main.aux', auxData);
-    if (tocData) euptex.FS.writeFile('/work/main.toc', tocData);
+    // Mount all project files under /work/
+    mountProjectFilesToFS(euptex.FS, projectFiles);
+    if (auxData) euptex.FS.writeFile('/work/__job.aux', auxData);
+    if (tocData) euptex.FS.writeFile('/work/__job.toc', tocData);
+    if (lofData) euptex.FS.writeFile('/work/__job.lof', lofData);
+    if (lotData) euptex.FS.writeFile('/work/__job.lot', lotData);
     euptex.FS.chdir('/work');
 
     const tPass = performance.now();
     let rc = 0;
     try {
-      rc = euptex.callMain(['-fmt=uplatex', '-kanji=utf8', '-interaction=nonstopmode', 'main.tex']);
+      rc = euptex.callMain(['-fmt=uplatex', '-kanji=utf8', '-jobname=__job', '-interaction=nonstopmode', mainFile]);
     } catch (e) {
       rc = e.status ?? 1;
     }
     texTotalMs += Math.round(performance.now() - tPass);
-    logs.push(`=== e-upTeX pass ${pass} (exit=${rc}) ===\n` + texStdout.join('\n'));
+    logs.push(`=== e-upTeX pass ${pass} (${mainFile}, exit=${rc}) ===\n` + texStdout.join('\n'));
     if (texStderr.length) logs.push('[stderr]\n' + texStderr.join('\n'));
 
-    try { auxData = euptex.FS.readFile('/work/main.aux'); } catch (_) {}
-    try { tocData = euptex.FS.readFile('/work/main.toc'); } catch (_) {}
-    try {
-      dviData = euptex.FS.readFile('/work/main.dvi');
-    } catch (_) {
-      dviData = null;
-    }
+    try { auxData = euptex.FS.readFile('/work/__job.aux'); } catch (_) {}
+    try { tocData = euptex.FS.readFile('/work/__job.toc'); } catch (_) {}
+    try { lofData = euptex.FS.readFile('/work/__job.lof'); } catch (_) {}
+    try { lotData = euptex.FS.readFile('/work/__job.lot'); } catch (_) {}
+    try { dviData = euptex.FS.readFile('/work/__job.dvi'); } catch (_) { dviData = null; }
     if (rc !== 0 && !dviData) {
       return { ok: false, error: 'upLaTeXコンパイルエラー', log: logs.join('\n\n'), timings: { texMs: texTotalMs, dviMs: 0, totalMs: Math.round(performance.now() - tStart) } };
     }
@@ -483,11 +544,11 @@ async function compileUplatex(texSource, passes = 1) {
   progress('PDF変換中 (xdvipdfmx)', 75, '原ノ味フォント埋め込み');
   busytexInst.FS.mkdirTree('/bin_dummy');
   busytexInst.FS.writeFile('/bin_dummy/busytex', new Uint8Array([0]));
-  busytexInst.FS.mkdirTree('/work');
+  // Mount project files into busytex /work/ as well so \includegraphics finds images/PDFs
+  mountProjectFilesToFS(busytexInst.FS, projectFiles);
   busytexInst.FS.writeFile('/work/dvipdfmx.cfg', dvipdfmxCfgBytes);
-  busytexInst.FS.writeFile('/work/main.dvi', dviData);
+  busytexInst.FS.writeFile('/work/__job.dvi', dviData);
 
-  // Mount JP fonts (VF/TFM/CMap/map) and HaranoAji OpenType fonts
   const jpFontFiles = jpUplatexFiles.filter(([p]) => p.startsWith('fonts/'));
   writeFilesToFS(busytexInst.FS, jpFontFiles, '/jp_fonts');
   writeFilesToFS(busytexInst.FS, haranoajiFiles, '/jp_fonts');
@@ -496,7 +557,7 @@ async function compileUplatex(texSource, passes = 1) {
   const tDvi = performance.now();
   let dviRc = 0;
   try {
-    dviRc = busytexInst.callMain(['xdvipdfmx', '-f', 'uptex-haranoaji.map', '-o', 'main.pdf', 'main.dvi']);
+    dviRc = busytexInst.callMain(['xdvipdfmx', '-f', 'uptex-haranoaji.map', '-o', '__job.pdf', '__job.dvi']);
   } catch (e) {
     dviRc = e.status ?? 1;
   }
@@ -504,7 +565,7 @@ async function compileUplatex(texSource, passes = 1) {
   logs.push(`=== xdvipdfmx (exit=${dviRc}, ${dviMs} ms) ===\n` + dviStderr.join('\n') + '\n' + dviStdout.join('\n'));
 
   let pdfBytes = null;
-  try { pdfBytes = busytexInst.FS.readFile('/work/main.pdf'); } catch (_) {}
+  try { pdfBytes = busytexInst.FS.readFile('/work/__job.pdf'); } catch (_) {}
   if (!pdfBytes || pdfBytes.byteLength === 0) {
     return { ok: false, error: 'xdvipdfmxによるPDF変換に失敗', log: logs.join('\n\n'), timings: { texMs: texTotalMs, dviMs, totalMs: Math.round(performance.now() - tStart) } };
   }
@@ -520,7 +581,7 @@ async function compileUplatex(texSource, passes = 1) {
 // ---------------------------------------------------------------------------
 // Compile with LuaLaTeX (busytex.wasm luahblatex)
 // ---------------------------------------------------------------------------
-async function compileLualatex(texSource, passes = 1) {
+async function compileLualatex(projectFiles, mainFile, passes = 1) {
   const tStart = performance.now();
   await ensureLualatexAssets();
 
@@ -528,10 +589,12 @@ async function compileLualatex(texSource, passes = 1) {
   let pdfBytes = null;
   let auxData = null;
   let tocData = null;
+  let lofData = null;
+  let lotData = null;
   let texTotalMs = 0;
 
   for (let pass = 1; pass <= passes; pass++) {
-    progress('LuaLaTeX組版中', 25 + Math.round((pass - 1) * (65 / passes)), `パス ${pass}/${passes}（初回フォント解析を含む）`);
+    progress('LuaLaTeX組版中', 25 + Math.round((pass - 1) * (65 / passes)), `${mainFile} (パス ${pass}/${passes})`);
     const stdout = [];
     const stderr = [];
     const mod = await createFreshBusytex({
@@ -542,8 +605,8 @@ async function compileLualatex(texSource, passes = 1) {
         TEXMFCACHE: '/texlive/texmf-dist/texmf-var',
         TEXMFCNF: '/texlive/texmf-dist/web2c',
         TEXMFHOME: '/jp_texmf',
-        TEXINPUTS: '.:/jp_texmf//:',
-        LUAINPUTS: '.:/jp_texmf/tex/luatex/luatexja//:/jp_texmf//:/texlive/texmf-dist/tex/luatex//:',
+        TEXINPUTS: './/:/jp_texmf//:',
+        LUAINPUTS: './/:/jp_texmf/tex/luatex/luatexja//:/jp_texmf//:/texlive/texmf-dist/tex/luatex//:',
         OPENTYPEFONTS: '.:/jp_texmf/fonts/opentype//:/texlive/texmf-dist/fonts/opentype//:',
         HOME: '/work',
       },
@@ -553,8 +616,10 @@ async function compileLualatex(texSource, passes = 1) {
 
     mod.FS.mkdirTree('/texlive/bin');
     mod.FS.writeFile('/texlive/bin/busytex', new Uint8Array([0]));
-    mod.FS.mkdirTree('/work');
     writeFilesToFS(mod.FS, jpLualatexFiles, '/jp_texmf');
+
+    const gcHeader = '\\directlua{collectgarbage("setpause", 105); collectgarbage("setstepmul", 400)}\n';
+    mountProjectFilesToFS(mod.FS, projectFiles, { prependHeaderFor: mainFile, headerText: gcHeader });
 
     // Mount the 2 default HaranoAji weights in /work so luaotfload resolves them cleanly under 576 MB
     for (const [rel, data] of haranoajiFiles) {
@@ -564,26 +629,37 @@ async function compileLualatex(texSource, passes = 1) {
       }
     }
 
-    const gcHeader = '\\directlua{collectgarbage("setpause", 105); collectgarbage("setstepmul", 400)}\n';
-    mod.FS.writeFile('/work/main.tex', gcHeader + texSource);
-    if (auxData) mod.FS.writeFile('/work/main.aux', auxData);
-    if (tocData) mod.FS.writeFile('/work/main.toc', tocData);
+    if (auxData) mod.FS.writeFile('/work/__job.aux', auxData);
+    if (tocData) mod.FS.writeFile('/work/__job.toc', tocData);
+    if (lofData) mod.FS.writeFile('/work/__job.lof', lofData);
+    if (lotData) mod.FS.writeFile('/work/__job.lot', lotData);
     mod.FS.chdir('/work');
 
     const tPass = performance.now();
     let rc = 0;
     try {
-      rc = mod.callMain(['luahblatex', '--interaction=nonstopmode', '--output-format=pdf', '--fmt', '/texlive/texmf-dist/texmf-var/web2c/luahbtex/luahblatex.fmt', '--nosocket', 'main.tex']);
+      rc = mod.callMain([
+        'luahblatex',
+        '--interaction=nonstopmode',
+        '--output-format=pdf',
+        '--jobname=__job',
+        '--fmt',
+        '/texlive/texmf-dist/texmf-var/web2c/luahbtex/luahblatex.fmt',
+        '--nosocket',
+        mainFile,
+      ]);
     } catch (e) {
       rc = e.status ?? 1;
     }
     texTotalMs += Math.round(performance.now() - tPass);
-    logs.push(`=== luahblatex pass ${pass} (exit=${rc}) ===\n` + stdout.join('\n'));
+    logs.push(`=== luahblatex pass ${pass} (${mainFile}, exit=${rc}) ===\n` + stdout.join('\n'));
     if (stderr.length) logs.push('[stderr]\n' + stderr.join('\n'));
 
-    try { auxData = mod.FS.readFile('/work/main.aux'); } catch (_) {}
-    try { tocData = mod.FS.readFile('/work/main.toc'); } catch (_) {}
-    try { pdfBytes = mod.FS.readFile('/work/main.pdf'); } catch (_) { pdfBytes = null; }
+    try { auxData = mod.FS.readFile('/work/__job.aux'); } catch (_) {}
+    try { tocData = mod.FS.readFile('/work/__job.toc'); } catch (_) {}
+    try { lofData = mod.FS.readFile('/work/__job.lof'); } catch (_) {}
+    try { lotData = mod.FS.readFile('/work/__job.lot'); } catch (_) {}
+    try { pdfBytes = mod.FS.readFile('/work/__job.pdf'); } catch (_) { pdfBytes = null; }
     const tail = pdfBytes ? new TextDecoder().decode(pdfBytes.subarray(Math.max(0, pdfBytes.byteLength - 32))) : '';
     const validPdf = pdfBytes && pdfBytes.byteLength > 1024 && tail.includes('%%EOF');
     if (rc !== 0 && !validPdf) {
@@ -626,20 +702,25 @@ self.onmessage = async (ev) => {
       return;
     }
     if (msg.type === 'compile') {
-      const { engine, source, passes } = msg;
+      const { engine, passes } = msg;
+      const { projectFiles, mainFile } = normalizeProjectFiles(msg);
+      if (projectFiles.length === 0) {
+        self.postMessage({ type: 'result', ok: false, engine, error: 'コンパイル対象ファイルがありません', log: '', timings: { texMs: 0, dviMs: 0, totalMs: 0 } });
+        return;
+      }
       const res = engine === 'lualatex'
-        ? await compileLualatex(source, passes || 1)
-        : await compileUplatex(source, passes || 1);
+        ? await compileLualatex(projectFiles, mainFile, passes || 1)
+        : await compileUplatex(projectFiles, mainFile, passes || 1);
 
       const keys = await idbStats();
       if (res.ok && res.pdf) {
-        const copy = new Uint8Array(res.pdf); // detach-safe transferable buffer
+        const copy = new Uint8Array(res.pdf);
         self.postMessage(
-          { type: 'result', ok: true, engine, pdfBuffer: copy.buffer, log: res.log, timings: res.timings, cachedCount: keys.length },
+          { type: 'result', ok: true, engine, mainFile, pdfBuffer: copy.buffer, log: res.log, timings: res.timings, cachedCount: keys.length },
           [copy.buffer]
         );
       } else {
-        self.postMessage({ type: 'result', ok: false, engine, error: res.error, log: res.log, timings: res.timings, cachedCount: keys.length });
+        self.postMessage({ type: 'result', ok: false, engine, mainFile, error: res.error, log: res.log, timings: res.timings, cachedCount: keys.length });
       }
     }
   } catch (err) {
