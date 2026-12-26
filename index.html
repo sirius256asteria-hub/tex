@@ -354,6 +354,7 @@
   /* GitHub Integration Modal */
   button#githubBtn.connected { border-color: rgba(52, 211, 153, 0.55); color: #a7f3d0; }
   button#offlinePrepBtn.ready { border-color: rgba(52, 211, 153, 0.55); color: #a7f3d0; }
+  button#appUpdateBtn.has-update { background: rgba(79, 140, 255, 0.22); border-color: var(--accent); color: #dbeafe; }
   .gh-backdrop {
     position: fixed; inset: 0; background: rgba(6, 9, 15, 0.72);
     display: none; align-items: center; justify-content: center;
@@ -450,7 +451,7 @@
   <header>
     <div class="brand">
       Browser TeX Studio
-      <span class="badge">WASM 100% · v8</span>
+      <span class="badge">WASM 100% · v9</span>
     </div>
     <div class="controls">
       <button id="toggleSidebarBtn" title="ファイル一覧の表示切替">ファイル</button>
@@ -473,6 +474,7 @@
       <button id="downloadZipBtn" title="全プロジェクトファイルをZIP保存">ZIP保存</button>
       <button id="githubBtn" title="GitHubリポジトリから読込・Push">GitHub</button>
       <button id="offlinePrepBtn" title="全エンジン・フォント・パッケージ・UIをブラウザへ事前保存し完全オフライン利用可能にする">オフライン準備</button>
+      <button id="appUpdateBtn" title="最新版を確認してアプリ本体を更新（保存済プロジェクト・WASMキャッシュは保持）">アプリ更新</button>
       <button id="clearCacheBtn" title="IndexedDBキャッシュを削除">キャッシュ消去</button>
       <div class="spacer"></div>
       <div class="status-pill">
@@ -1430,6 +1432,7 @@ const compileBtn = document.getElementById('compileBtn');
 const downloadPdfBtn = document.getElementById('downloadPdfBtn');
 const downloadZipBtn = document.getElementById('downloadZipBtn');
 const offlinePrepBtn = document.getElementById('offlinePrepBtn');
+const appUpdateBtn = document.getElementById('appUpdateBtn');
 const clearCacheBtn = document.getElementById('clearCacheBtn');
 const statusDot = document.getElementById('statusDot');
 const statusText = document.getElementById('statusText');
@@ -2264,7 +2267,7 @@ setupLogSplitter();
 // ---------------------------------------------------------------------------
 // Worker & Compile Wiring
 // ---------------------------------------------------------------------------
-let worker = new Worker('./compiler_worker.js?v=tl2026-v8');
+let worker = new Worker('./compiler_worker.js?v=tl2026-v9');
 let currentPdfBlobUrl = null;
 let currentPdfBytes = null;
 let isCompiling = false;
@@ -2596,10 +2599,65 @@ clearCacheBtn.addEventListener('click', () => {
   worker.postMessage({ type: 'clearCache' });
 });
 
-// Register Service Worker and request persistent storage silently on boot
+async function runAppSelfUpdate() {
+  if (!navigator.onLine) {
+    setStatus('err', 'オフラインのため更新不可');
+    alert('現在オフラインです．オンライン接続後に「アプリ更新」を押してください．');
+    return;
+  }
+  appUpdateBtn.disabled = true;
+  appUpdateBtn.textContent = '更新確認中...';
+  setStatus('busy', 'アプリ最新版を取得中...');
+  try {
+    if (typeof saveActiveProjectNow === 'function') {
+      await saveActiveProjectNow();
+    }
+    if ('caches' in window) {
+      const names = await caches.keys();
+      await Promise.all(names.map((n) => caches.delete(n)));
+    }
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map((r) => r.unregister()));
+    }
+    const base = location.origin + location.pathname;
+    location.replace(`${base}?app_v=${Date.now()}`);
+  } catch (err) {
+    appUpdateBtn.disabled = false;
+    appUpdateBtn.textContent = 'アプリ更新';
+    setStatus('err', '更新に失敗');
+    alert('アプリ更新に失敗しました: ' + (err && err.message ? err.message : err));
+  }
+}
+
+appUpdateBtn.addEventListener('click', runAppSelfUpdate);
+
+// Register Service Worker, check for updates on boot & resume (iPad PWA friendly)
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+  let swReg = null;
+  const markUpdateAvailable = () => {
+    appUpdateBtn.textContent = '更新あり ↻';
+    appUpdateBtn.classList.add('has-update');
+  };
+  window.addEventListener('load', async () => {
+    try {
+      swReg = await navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' });
+      swReg.addEventListener('updatefound', () => {
+        const nw = swReg.installing;
+        if (!nw) return;
+        nw.addEventListener('statechange', () => {
+          if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+            markUpdateAvailable();
+          }
+        });
+      });
+      if (navigator.onLine) swReg.update().catch(() => {});
+    } catch (_) {}
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && swReg && navigator.onLine) {
+      swReg.update().catch(() => {});
+    }
   });
 }
 ensurePersistentStorage();

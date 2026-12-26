@@ -1,12 +1,12 @@
 /* Browser TeX Studio Offline Service Worker */
-const SHELL_CACHE = 'bts-shell-v3';
+const SHELL_CACHE = 'bts-shell-v4';
 const PDFJS_CDN = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174';
 
 const LOCAL_SHELL_URLS = [
   './',
   './index.html',
   './compiler_worker.js',
-  './compiler_worker.js?v=tl2026-v8',
+  './compiler_worker.js?v=tl2026-v9',
   './manifest.webmanifest',
   './assets/manifest.json',
   './assets/busytex.js',
@@ -102,7 +102,7 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       caches.open(SHELL_CACHE).then(async (cache) => {
         try {
-          const resp = await fetch(req);
+          const resp = await fetch(req, { cache: 'no-cache' });
           if (resp && resp.ok) {
             cache.put(req, resp.clone());
             // Also keep clean-path copy for offline reloads with different query strings
