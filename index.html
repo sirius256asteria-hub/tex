@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Browser TeX Studio — upLaTeX / LuaLaTeX WASM</title>
 <link rel="manifest" href="./manifest.webmanifest" />
+<link rel="icon" href="./favicon.ico" sizes="any" />
+<link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png" />
+<link rel="icon" type="image/png" sizes="64x64" href="./icons/favicon-64.png" />
+<link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
 <meta name="theme-color" content="#161a24" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -450,8 +454,9 @@
 <div class="app">
   <header>
     <div class="brand">
+      <img src="./icons/favicon-64.png" alt="TeX Studio" width="22" height="22" style="border-radius:5px;display:block;flex-shrink:0;" />
       Browser TeX Studio
-      <span class="badge">WASM 100% · v9</span>
+      <span class="badge">WASM 100% · v10</span>
     </div>
     <div class="controls">
       <button id="toggleSidebarBtn" title="ファイル一覧の表示切替">ファイル</button>
@@ -2267,7 +2272,7 @@ setupLogSplitter();
 // ---------------------------------------------------------------------------
 // Worker & Compile Wiring
 // ---------------------------------------------------------------------------
-let worker = new Worker('./compiler_worker.js?v=tl2026-v9');
+let worker = new Worker('./compiler_worker.js?v=tl2026-v10');
 let currentPdfBlobUrl = null;
 let currentPdfBytes = null;
 let isCompiling = false;
