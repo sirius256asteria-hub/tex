@@ -450,7 +450,7 @@
   <header>
     <div class="brand">
       Browser TeX Studio
-      <span class="badge">WASM 100%</span>
+      <span class="badge">WASM 100% · v8</span>
     </div>
     <div class="controls">
       <button id="toggleSidebarBtn" title="ファイル一覧の表示切替">ファイル</button>
@@ -2264,7 +2264,7 @@ setupLogSplitter();
 // ---------------------------------------------------------------------------
 // Worker & Compile Wiring
 // ---------------------------------------------------------------------------
-let worker = new Worker('./compiler_worker.js?v=tl2026-v7');
+let worker = new Worker('./compiler_worker.js?v=tl2026-v8');
 let currentPdfBlobUrl = null;
 let currentPdfBytes = null;
 let isCompiling = false;
@@ -2378,6 +2378,9 @@ function runCompile() {
     path: f.path,
     content: f.kind === 'binary' ? new Uint8Array(f.content) : f.content,
   }));
+  if (!projectFiles.has('acmast.sty') && typeof BUILTIN_ACMAST_STY === 'string') {
+    filesPayload.push({ path: 'acmast.sty', content: BUILTIN_ACMAST_STY });
+  }
   setStatus('busy', 'コンパイル中...');
   setOverlay(true, 'コンパイル開始', 5, `${engine} (${mainFile} / ${filesPayload.length}ファイル)`);
   worker.postMessage({ type: 'compile', engine, files: filesPayload, mainFile, passes });
