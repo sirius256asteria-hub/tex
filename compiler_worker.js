@@ -94,12 +94,22 @@ function progress(stage, percent, detail = '') {
 // ---------------------------------------------------------------------------
 // Manifest + Parallel Chunked Fetch + Native Gzip Decompression
 // ---------------------------------------------------------------------------
-async function ensureManifest() {
-  if (manifestCache) return manifestCache;
-  const resp = await fetch(`./assets/manifest.json?t=${Date.now()}`, { cache: 'no-store' });
-  if (!resp.ok) throw new Error(`HTTP ${resp.status} while fetching assets/manifest.json`);
-  manifestCache = await resp.json();
-  return manifestCache;
+async function ensureManifest(forceRefresh = false) {
+  if (manifestCache && !forceRefresh) return manifestCache;
+  try {
+    const resp = await fetch(`./assets/manifest.json?t=${Date.now()}`, { cache: 'no-store' });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status} while fetching assets/manifest.json`);
+    manifestCache = await resp.json();
+    await idbSet('__manifest__', manifestCache);
+    return manifestCache;
+  } catch (err) {
+    const cachedManifest = await idbGet('__manifest__');
+    if (cachedManifest && cachedManifest.assets) {
+      manifestCache = cachedManifest;
+      return manifestCache;
+    }
+    throw err;
+  }
 }
 
 async function gunzipArrayBuffer(gzArrayBuffer) {
@@ -696,7 +706,100 @@ self.onmessage = async (ev) => {
   try {
     if (msg.type === 'status') {
       const keys = await idbStats();
-      self.postMessage({ type: 'status', cachedCount: keys.length, cachedKeys: keys });
+      const keySet = new Set(keys);
+      let totalAssets = 0;
+      let cachedAssets = 0;
+      let totalBytes = 0;
+      try {
+        const manifest = await ensureManifest();
+        const entries = Object.entries(manifest.assets || {});
+        totalAssets = entries.length;
+        for (const [assetId, entry] of entries) {
+          const assetTag = entry.sha256 || manifest.version;
+          const cacheKey = `${assetId}:${assetTag}`;
+          totalBytes += entry.transferBytes || 0;
+          if (keySet.has(cacheKey)) cachedAssets++;
+        }
+      } catch (_) {}
+      self.postMessage({
+        type: 'status',
+        cachedCount: cachedAssets,
+        totalAssets,
+        totalBytes,
+        offlineReady: totalAssets > 0 && cachedAssets === totalAssets,
+        cachedKeys: keys,
+      });
+      return;
+    }
+    if (msg.type === 'prefetchAll') {
+      const manifest = await ensureManifest(true);
+      const entries = Object.entries(manifest.assets || {});
+      const keys = await idbStats();
+      const keySet = new Set(keys);
+      let totalBytes = 0;
+      for (const [, entry] of entries) totalBytes += entry.transferBytes || 0;
+
+      let doneBytes = 0;
+      let downloadedCount = 0;
+      for (let i = 0; i < entries.length; i++) {
+        const [assetId, entry] = entries[i];
+        const assetTag = entry.sha256 || manifest.version;
+        const cacheKey = `${assetId}:${assetTag}`;
+        const entryBytes = entry.transferBytes || 0;
+        const basePct = totalBytes > 0 ? Math.round((doneBytes / totalBytes) * 95) : Math.round((i / entries.length) * 95);
+        const spanPct = totalBytes > 0 ? Math.max(1, Math.round((entryBytes / totalBytes) * 95)) : Math.max(1, Math.round(95 / entries.length));
+
+        if (keySet.has(cacheKey)) {
+          doneBytes += entryBytes;
+          progress(`オフラインデータ確認 (${i + 1}/${entries.length})`, Math.min(95, basePct + spanPct), `${assetId} はキャッシュ済`);
+          continue;
+        }
+
+        let loaded = 0;
+        let lastEmit = 0;
+        progress(`オフラインデータDL (${i + 1}/${entries.length})`, basePct, `${assetId} をダウンロード中...`);
+        const onBytes = (delta) => {
+          loaded += delta;
+          const now = performance.now();
+          if (entryBytes > 0 && now - lastEmit > 120) {
+            lastEmit = now;
+            const frac = Math.min(1, loaded / entryBytes);
+            progress(
+              `オフラインデータDL (${i + 1}/${entries.length})`,
+              Math.min(95, Math.round(basePct + frac * spanPct)),
+              `${assetId}: ${(loaded / 1048576).toFixed(1)} / ${(entryBytes / 1048576).toFixed(1)} MB`
+            );
+          }
+        };
+
+        const chunkArrays = await Promise.all(
+          entry.chunks.map((chunkName) => fetchSingleChunk(`./assets/${chunkName}?v=${encodeURIComponent(assetTag)}`, onBytes))
+        );
+        let chunkTotal = 0;
+        for (const arr of chunkArrays) chunkTotal += arr.byteLength;
+        let payloadBuffer;
+        if (chunkArrays.length === 1 && chunkArrays[0].byteOffset === 0 && chunkArrays[0].byteLength === chunkArrays[0].buffer.byteLength) {
+          payloadBuffer = chunkArrays[0].buffer;
+        } else {
+          const merged = new Uint8Array(chunkTotal);
+          let off = 0;
+          for (const arr of chunkArrays) { merged.set(arr, off); off += arr.byteLength; }
+          payloadBuffer = merged.buffer;
+        }
+        await idbSet(cacheKey, payloadBuffer);
+        doneBytes += entryBytes;
+        downloadedCount++;
+      }
+      progress('オフライン準備完了', 100, `全${entries.length}アセット（${(totalBytes / 1048576).toFixed(1)} MB）をIndexedDBへ保存済`);
+      self.postMessage({
+        type: 'prefetchDone',
+        ok: true,
+        totalAssets: entries.length,
+        cachedCount: entries.length,
+        downloadedCount,
+        totalBytes,
+        offlineReady: true,
+      });
       return;
     }
     if (msg.type === 'clearCache') {

@@ -4,6 +4,11 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Browser TeX Studio — upLaTeX / LuaLaTeX WASM</title>
+<link rel="manifest" href="./manifest.webmanifest" />
+<meta name="theme-color" content="#161a24" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="TeX Studio" />
 <style>
   :root {
     --bg: #0f1117;
@@ -348,6 +353,7 @@
 
   /* GitHub Integration Modal */
   button#githubBtn.connected { border-color: rgba(52, 211, 153, 0.55); color: #a7f3d0; }
+  button#offlinePrepBtn.ready { border-color: rgba(52, 211, 153, 0.55); color: #a7f3d0; }
   .gh-backdrop {
     position: fixed; inset: 0; background: rgba(6, 9, 15, 0.72);
     display: none; align-items: center; justify-content: center;
@@ -466,6 +472,7 @@
       <button id="downloadPdfBtn" disabled>PDF保存</button>
       <button id="downloadZipBtn" title="全プロジェクトファイルをZIP保存">ZIP保存</button>
       <button id="githubBtn" title="GitHubリポジトリから読込・Push">GitHub</button>
+      <button id="offlinePrepBtn" title="全エンジン・フォント・パッケージ・UIをブラウザへ事前保存し完全オフライン利用可能にする">オフライン準備</button>
       <button id="clearCacheBtn" title="IndexedDBキャッシュを削除">キャッシュ消去</button>
       <div class="spacer"></div>
       <div class="status-pill">
@@ -1422,6 +1429,7 @@ const templateSelect = document.getElementById('templateSelect');
 const compileBtn = document.getElementById('compileBtn');
 const downloadPdfBtn = document.getElementById('downloadPdfBtn');
 const downloadZipBtn = document.getElementById('downloadZipBtn');
+const offlinePrepBtn = document.getElementById('offlinePrepBtn');
 const clearCacheBtn = document.getElementById('clearCacheBtn');
 const statusDot = document.getElementById('statusDot');
 const statusText = document.getElementById('statusText');
@@ -2256,7 +2264,7 @@ setupLogSplitter();
 // ---------------------------------------------------------------------------
 // Worker & Compile Wiring
 // ---------------------------------------------------------------------------
-let worker = new Worker('./compiler_worker.js?v=tl2026-v5');
+let worker = new Worker('./compiler_worker.js?v=tl2026-v6');
 let currentPdfBlobUrl = null;
 let currentPdfBytes = null;
 let isCompiling = false;
@@ -2278,12 +2286,38 @@ function setOverlay(visible, stage = '', pct = 0, detail = '') {
 worker.onmessage = (ev) => {
   const msg = ev.data || {};
   if (msg.type === 'status') {
-    if (msg.cachedCount > 0) setStatus('ok', `キャッシュ済 (${msg.cachedCount}件)`);
+    if (msg.offlineReady) {
+      offlinePrepBtn.textContent = '✓ オフライン可';
+      offlinePrepBtn.classList.add('ready');
+      setStatus('ok', `オフライン可（全${msg.totalAssets}件保存済）`);
+    } else if (msg.cachedCount > 0) {
+      offlinePrepBtn.textContent = `オフライン準備 (${msg.cachedCount}/${msg.totalAssets || '?'})`;
+      offlinePrepBtn.classList.remove('ready');
+      setStatus('ok', `キャッシュ済 (${msg.cachedCount}/${msg.totalAssets || '?'}件)`);
+    }
+    return;
+  }
+  if (msg.type === 'prefetchDone') {
+    isCompiling = false;
+    compileBtn.disabled = false;
+    offlinePrepBtn.disabled = false;
+    setOverlay(false);
+    if (msg.ok) {
+      offlinePrepBtn.textContent = '✓ オフライン可';
+      offlinePrepBtn.classList.add('ready');
+      const mb = ((msg.totalBytes || 0) / 1048576).toFixed(1);
+      setStatus('ok', `オフライン可（${mb} MB保存済）`);
+      logOutput.textContent = `[オフライン準備完了] upLaTeX・LuaLaTeX・原ノ味フォント・全拡張パッケージ（計${mb} MB）およびアプリ本体・PDF.js・日本語CMapをブラウザへ保存しました．回線切断後もそのまま執筆・コンパイルできます．`;
+    } else {
+      setStatus('err', 'オフライン準備に失敗');
+    }
     return;
   }
   if (msg.type === 'cacheCleared') {
+    offlinePrepBtn.textContent = 'オフライン準備';
+    offlinePrepBtn.classList.remove('ready');
     setStatus('', 'キャッシュ消去済');
-    logOutput.textContent = 'IndexedDBキャッシュを消去しました．次回コンパイル時に再取得します．';
+    logOutput.textContent = 'コンパイル用IndexedDBキャッシュを消去しました（プロジェクトデータは保持されています）．次回コンパイルまたは「オフライン準備」で再取得します．';
     return;
   }
   if (msg.type === 'progress') {
@@ -2516,10 +2550,56 @@ downloadZipBtn.addEventListener('click', () => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
 
+async function ensurePersistentStorage() {
+  try {
+    if (navigator.storage && navigator.storage.persist) {
+      return await navigator.storage.persist();
+    }
+  } catch (_) {}
+  return false;
+}
+
+async function precacheServiceWorkerShell() {
+  if (!('serviceWorker' in navigator)) return null;
+  try {
+    const reg = await navigator.serviceWorker.register('./sw.js', { scope: './' });
+    const sw = reg.active || reg.waiting || reg.installing;
+    if (sw && sw.state === 'activated') {
+      return await new Promise((resolve) => {
+        const mc = new MessageChannel();
+        mc.port1.onmessage = (e) => resolve(e.data);
+        setTimeout(() => resolve(null), 8000);
+        sw.postMessage({ type: 'PRECACHE_SHELL' }, [mc.port2]);
+      });
+    }
+  } catch (_) {}
+  return null;
+}
+
+offlinePrepBtn.addEventListener('click', async () => {
+  if (isCompiling) return;
+  isCompiling = true;
+  compileBtn.disabled = true;
+  offlinePrepBtn.disabled = true;
+  setOverlay(true, 'オフライン準備中...', 2, '永続ストレージ許可・Service Workerキャッシュを確認中...');
+  setStatus('busy', 'オフラインデータDL中...');
+  await ensurePersistentStorage();
+  await precacheServiceWorkerShell();
+  worker.postMessage({ type: 'prefetchAll' });
+});
+
 clearCacheBtn.addEventListener('click', () => {
   if (isCompiling) return;
   worker.postMessage({ type: 'clearCache' });
 });
+
+// Register Service Worker and request persistent storage silently on boot
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+  });
+}
+ensurePersistentStorage();
 
 logToggle.addEventListener('click', () => {
   const collapsed = logBox.classList.toggle('collapsed');

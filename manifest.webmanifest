@@ -1,0 +1,11 @@
+{
+  "name": "Browser TeX Studio",
+  "short_name": "TeX Studio",
+  "description": "ブラウザ完結型 日本語LaTeX（upLaTeX / LuaLaTeX）WASM統合環境",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f1117",
+  "theme_color": "#161a24",
+  "lang": "ja"
+}
