@@ -224,16 +224,54 @@
     box-sizing: border-box;
   }
   .ln-row { display: block; box-sizing: border-box; }
+  .editor-stage {
+    position: relative; flex: 1; min-width: 0; height: 100%; overflow: hidden;
+    background: #0c0e14;
+  }
+  .editor-highlight,
   textarea#editor {
-    flex: 1; min-width: 0; height: 100%; resize: none; border: none; outline: none;
-    background: #0c0e14; color: #e8ecf5; font-family: var(--mono);
-    font-size: 13.5px; line-height: 1.6; padding: 12px 14px 32px 12px; tab-size: 2;
-    white-space: pre-wrap; overflow-y: auto; overflow-x: hidden;
-    overflow-wrap: break-word; word-break: break-word;
+    position: absolute; inset: 0; width: 100%; height: 100%; margin: 0;
+    border: none; outline: none; resize: none; box-sizing: border-box;
+    font-family: var(--mono); font-size: 13.5px; line-height: 1.6;
+    padding: 12px 14px 32px 12px; tab-size: 2;
+    letter-spacing: 0; word-spacing: 0; font-variant-ligatures: none;
+    white-space: pre-wrap; overflow-wrap: break-word; word-break: break-word;
+  }
+  .editor-highlight {
+    z-index: 1; pointer-events: none; overflow: hidden;
+    background: #0c0e14; color: #e8ecf5;
+  }
+  .editor-highlight.nowrap {
+    white-space: pre; overflow-wrap: normal; word-break: normal;
+  }
+  .editor-highlight.hidden { display: none; }
+  textarea#editor {
+    z-index: 2; background: #0c0e14; color: #e8ecf5;
+    overflow-y: auto; overflow-x: hidden;
+  }
+  textarea#editor.hl-on {
+    background: transparent; color: transparent;
+    -webkit-text-fill-color: transparent; caret-color: #f8fafc;
+  }
+  textarea#editor.hl-on::selection {
+    background: rgba(79, 140, 255, 0.36); color: transparent;
+    -webkit-text-fill-color: transparent;
   }
   textarea#editor.nowrap {
     white-space: pre; overflow-x: auto; overflow-wrap: normal; word-break: normal;
   }
+  /* LaTeX / BibTeX syntax highlight palette */
+  .hl-cmt { color: #64748b; font-style: italic; }
+  .hl-struct { color: #c084fc; font-weight: 600; }
+  .hl-envkw { color: #38bdf8; font-weight: 600; }
+  .hl-envname { color: #34d399; font-weight: 600; }
+  .hl-refkw { color: #fbbf24; }
+  .hl-refarg { color: #fde68a; }
+  .hl-math { color: #67e8f9; }
+  .hl-mathcmd { color: #93c5fd; }
+  .hl-cmd { color: #7aaeff; }
+  .hl-brace { color: #f59e0b; }
+  .hl-op { color: #f472b6; }
   .editor-mirror {
     position: fixed; top: -99999px; left: -99999px; visibility: hidden; pointer-events: none;
     font-family: var(--mono); font-size: 13.5px; line-height: 1.6; tab-size: 2;
@@ -447,6 +485,144 @@
     padding: 10px 16px; background: var(--panel-2); border-top: 1px solid var(--border);
   }
   .gh-hint { font-size: 11px; color: var(--muted); }
+
+  /* v11 IDE Expansions: Sidebar tabs, Outline, Find/Replace, iPad Math Bar, Log Jump, PDF Page Nav */
+  .sidebar-tabs {
+    display: flex; border-bottom: 1px solid var(--border); background: #141822; flex-shrink: 0;
+  }
+  .sidebar-tab {
+    flex: 1; border: none; border-radius: 0; background: transparent; color: var(--muted);
+    font-size: 11.5px; font-weight: 600; padding: 6px 4px; cursor: pointer;
+    border-bottom: 2px solid transparent; transition: color 0.15s, border-color 0.15s;
+  }
+  .sidebar-tab.active {
+    color: #9dc0ff; border-bottom-color: var(--accent); background: rgba(79, 140, 255, 0.08);
+  }
+  .sidebar-pane { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; }
+  .sidebar-pane.hidden { display: none; }
+  .outline-list {
+    flex: 1; overflow-y: auto; padding: 4px 4px 10px; font-size: 12px;
+  }
+  .outline-empty {
+    padding: 14px 10px; color: var(--muted); font-size: 11.5px; line-height: 1.5;
+  }
+  .outline-file-group {
+    font-size: 10.5px; font-weight: 700; color: #8cb4ff; padding: 7px 7px 3px;
+    border-top: 1px solid rgba(43, 50, 69, 0.7); margin-top: 4px; letter-spacing: 0.02em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .outline-file-group:first-child { border-top: none; margin-top: 0; }
+  .outline-item {
+    display: flex; align-items: center; gap: 6px; padding: 4px 7px; border-radius: 5px;
+    cursor: pointer; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    user-select: none;
+  }
+  .outline-item:hover { background: #22293b; }
+  .outline-item.d0 { padding-left: 7px; font-weight: 700; }
+  .outline-item.d1 { padding-left: 16px; font-weight: 600; }
+  .outline-item.d2 { padding-left: 26px; color: #cbd5e1; }
+  .outline-item.d3 { padding-left: 34px; color: var(--muted); font-size: 11.5px; }
+  .outline-badge {
+    font-family: var(--mono); font-size: 9.5px; padding: 1px 4px; border-radius: 3px;
+    background: rgba(79, 140, 255, 0.16); color: #8cb4ff; flex-shrink: 0;
+  }
+  .outline-badge.env { background: rgba(52, 211, 153, 0.16); color: #6ee7b7; }
+  .outline-badge.lbl { background: rgba(251, 191, 36, 0.15); color: #fcd34d; }
+  .outline-line {
+    margin-left: auto; font-family: var(--mono); font-size: 10px; color: var(--muted); flex-shrink: 0;
+  }
+
+  /* Find & Replace bar */
+  .find-bar {
+    display: none; flex-direction: column; gap: 5px; padding: 6px 9px;
+    background: #141925; border-bottom: 1px solid var(--border); flex-shrink: 0;
+  }
+  .find-bar.open { display: flex; }
+  .find-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+  .find-input {
+    flex: 1; min-width: 110px; background: #0c0f16; color: var(--text);
+    border: 1px solid var(--border); border-radius: 5px; padding: 4px 7px;
+    font-family: var(--mono); font-size: 12px; outline: none;
+  }
+  .find-input:focus { border-color: var(--accent); }
+  .find-count {
+    font-family: var(--mono); font-size: 11px; color: var(--muted);
+    min-width: 48px; text-align: center;
+  }
+  .find-proj-results {
+    display: none; max-height: 140px; overflow-y: auto; border-top: 1px solid var(--border);
+    padding-top: 4px; font-family: var(--mono); font-size: 11px;
+  }
+  .find-proj-results.open { display: block; }
+  .find-proj-hit {
+    display: flex; align-items: baseline; gap: 8px; padding: 3px 6px; border-radius: 4px;
+    cursor: pointer; color: var(--text);
+  }
+  .find-proj-hit:hover { background: #22293b; }
+  .find-proj-loc { color: #8cb4ff; flex-shrink: 0; }
+  .find-proj-snip { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* iPad Quick LaTeX / Physics Math Toolbar */
+  .math-toolbar {
+    display: none; flex-direction: column; gap: 4px; padding: 5px 8px;
+    background: #131823; border-bottom: 1px solid var(--border); flex-shrink: 0;
+  }
+  .math-toolbar.open { display: flex; }
+  .math-cats { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .math-cat-btn {
+    font-size: 11px; padding: 2px 8px; border-radius: 999px;
+    background: var(--panel-alt); border: 1px solid var(--border); color: var(--muted);
+  }
+  .math-cat-btn.active {
+    background: rgba(79, 140, 255, 0.2); border-color: var(--accent); color: #dbeafe; font-weight: 600;
+  }
+  .math-keys {
+    display: flex; align-items: center; gap: 4px; overflow-x: auto; padding-bottom: 2px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .math-key {
+    font-family: var(--mono); font-size: 12px; padding: 4px 8px; border-radius: 5px;
+    background: #1c2231; border: 1px solid #2e3852; color: #e6eaf2; white-space: nowrap;
+    flex-shrink: 0; cursor: pointer;
+  }
+  .math-key:active, .math-key:hover { background: #28334b; border-color: var(--accent); }
+
+  /* Clickable Log Diagnostics strip */
+  .log-diags {
+    display: none; gap: 5px; flex-wrap: wrap; padding: 5px 10px;
+    background: #111520; border-bottom: 1px solid var(--border);
+    max-height: 76px; overflow-y: auto; flex-shrink: 0;
+  }
+  .log-diags.visible { display: flex; }
+  .log-diag-chip {
+    display: inline-flex; align-items: center; gap: 4px; font-family: var(--mono); font-size: 11px;
+    padding: 2px 7px; border-radius: 4px; cursor: pointer; max-width: 100%;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .log-diag-chip.err {
+    background: rgba(248, 113, 113, 0.16); color: #fca5a5; border: 1px solid rgba(248, 113, 113, 0.4);
+  }
+  .log-diag-chip.warn {
+    background: rgba(251, 191, 36, 0.13); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.35);
+  }
+  .log-diag-chip:hover { filter: brightness(1.15); }
+
+  /* PDF page jump controls */
+  .pdf-page-nav {
+    display: inline-flex; align-items: center; gap: 3px;
+  }
+  .pdf-page-input {
+    width: 36px; text-align: center; background: #0c0f16; color: var(--text);
+    border: 1px solid var(--border); border-radius: 4px; padding: 2px 3px;
+    font-family: var(--mono); font-size: 11px;
+  }
+  .pdf-page-total {
+    font-family: var(--mono); font-size: 11px; color: var(--muted);
+  }
+  .icon-btn.active {
+    background: rgba(79, 140, 255, 0.22); border-color: var(--accent); color: #dbeafe;
+  }
+
 </style>
 <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" defer></script>
 </head>
@@ -456,7 +632,7 @@
     <div class="brand">
       <img src="./icons/favicon-64.png" alt="TeX Studio" width="22" height="22" style="border-radius:5px;display:block;flex-shrink:0;" />
       Browser TeX Studio
-      <span class="badge">WASM 100% · v10</span>
+      <span class="badge">WASM 100%</span>
     </div>
     <div class="controls">
       <button id="toggleSidebarBtn" title="ファイル一覧の表示切替">ファイル</button>
@@ -475,6 +651,7 @@
         <option value="uplatex_exam">テンプレート: 演習問題（upLaTeX）</option>
       </select>
       <button id="compileBtn" class="primary">コンパイル (Ctrl+Enter)</button>
+      <button id="autoCompileBtn" title="編集停止1.8秒後に自動コンパイルを実行">自動: OFF</button>
       <button id="downloadPdfBtn" disabled>PDF保存</button>
       <button id="downloadZipBtn" title="全プロジェクトファイルをZIP保存">ZIP保存</button>
       <button id="githubBtn" title="GitHubリポジトリから読込・Push">GitHub</button>
@@ -508,16 +685,31 @@
             </div>
             <input id="zipProjInput" type="file" accept=".zip,application/zip" hidden />
           </div>
-          <div class="sidebar-header">
-            <span>ファイル (<span id="fileCount">1</span>)</span>
-            <div class="sidebar-actions">
-              <button id="newFileBtn" class="icon-btn" title="新規ファイル作成">＋新規</button>
-              <button id="uploadFileBtn" class="icon-btn" title="ファイルまたはZIPを追加">読込</button>
+          <div class="sidebar-tabs" role="tablist">
+            <button id="sideTabFiles" class="sidebar-tab active" type="button" role="tab">ファイル (<span id="fileCount">1</span>)</button>
+            <button id="sideTabOutline" class="sidebar-tab" type="button" role="tab">アウトライン</button>
+          </div>
+          <div id="sidePaneFiles" class="sidebar-pane">
+            <div class="sidebar-header">
+              <span>一覧</span>
+              <div class="sidebar-actions">
+                <button id="newFileBtn" class="icon-btn" title="新規ファイル作成">＋新規</button>
+                <button id="uploadFileBtn" class="icon-btn" title="ファイルまたはZIPを追加">読込</button>
+              </div>
+            </div>
+            <div id="fileList" class="file-list"></div>
+            <div class="sidebar-hint">
+              <code>.tex</code> / <code>.sty</code> / 画像 / <code>.zip</code> をドロップ追加．<code>\begin{figure}</code>＋Tabで図テンプレート展開．
             </div>
           </div>
-          <div id="fileList" class="file-list"></div>
-          <div class="sidebar-hint">
-            <code>.tex</code> / <code>.sty</code> / 画像 / <code>.zip</code> をドロップ追加．<code>\begin{figure}</code>＋Tabで図テンプレート展開．
+          <div id="sidePaneOutline" class="sidebar-pane hidden">
+            <div class="sidebar-header">
+              <span>目次・構造 (<span id="outlineCount">0</span>)</span>
+              <div class="sidebar-actions">
+                <button id="refreshOutlineBtn" class="icon-btn" title="アウトラインを更新">更新</button>
+              </div>
+            </div>
+            <div id="outlineList" class="outline-list"></div>
           </div>
           <input id="fileInput" type="file" multiple hidden />
         </aside>
@@ -529,14 +721,44 @@
             <span id="activeFileLabel" class="pane-title">main.tex</span>
             <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
               <span id="timingText"></span>
+              <button id="findToggleBtn" class="icon-btn" title="検索・置換・プロジェクト横断検索 (Ctrl+F)">検索</button>
+              <button id="mathBarToggleBtn" class="icon-btn" title="iPad向けLaTeX・物理数式クイック入力バーを表示">数式バー</button>
               <button id="acTriggerBtn" class="icon-btn" title="コマンド・環境・参照候補を表示 (Ctrl+Space)">✦ 候補</button>
               <button id="toggleWrapBtn" class="icon-btn active" title="行の折り返し（Word Wrap）を切替">折返: ON</button>
+              <button id="toggleHighlightBtn" class="icon-btn active" title="LaTeXコードの構文色分けを切替">色分: ON</button>
+              <button id="fontDecBtn" class="icon-btn" title="エディタ文字を縮小">A−</button>
+              <button id="fontIncBtn" class="icon-btn" title="エディタ文字を拡大">A＋</button>
               <button id="downloadCurrentBtn" class="icon-btn" title="編集中のファイルを保存">保存</button>
             </div>
           </div>
+          <div id="findBar" class="find-bar">
+            <div class="find-row">
+              <input id="findInput" class="find-input" type="text" placeholder="検索語 (Enterで次へ)" autocomplete="off" />
+              <span id="findCount" class="find-count">0/0</span>
+              <button id="findPrevBtn" class="icon-btn" type="button" title="前の一致 (Shift+Enter)">↑</button>
+              <button id="findNextBtn" class="icon-btn" type="button" title="次の一致 (Enter)">↓</button>
+              <button id="findCaseBtn" class="icon-btn" type="button" title="大文字・小文字を区別">Aa</button>
+              <button id="findRegexBtn" class="icon-btn" type="button" title="正規表現検索">.*</button>
+              <button id="findProjBtn" class="icon-btn" type="button" title="プロジェクト内全ファイルを横断検索">PJ横断</button>
+              <button id="findCloseBtn" class="icon-btn" type="button" title="閉じる (Esc)">✕</button>
+            </div>
+            <div class="find-row">
+              <input id="replaceInput" class="find-input" type="text" placeholder="置換後の文字列" autocomplete="off" />
+              <button id="replaceOneBtn" class="icon-btn" type="button" title="現在の一致を置換">置換</button>
+              <button id="replaceAllBtn" class="icon-btn" type="button" title="編集中ファイル内をすべて置換">全置換</button>
+            </div>
+            <div id="findProjectResults" class="find-proj-results"></div>
+          </div>
+          <div id="mathToolbar" class="math-toolbar">
+            <div id="mathCats" class="math-cats"></div>
+            <div id="mathKeys" class="math-keys"></div>
+          </div>
           <div class="editor-wrap" id="editorWrap">
             <div id="lineNumbers" class="line-numbers" aria-hidden="true">1</div>
-            <textarea id="editor" spellcheck="false" wrap="soft"></textarea>
+            <div id="editorStage" class="editor-stage">
+              <pre id="editorHighlight" class="editor-highlight" aria-hidden="true"></pre>
+              <textarea id="editor" spellcheck="false" wrap="soft"></textarea>
+            </div>
             <div id="editorMirror" class="editor-mirror" aria-hidden="true"></div>
             <div id="binaryPreview" class="binary-preview"></div>
             <div id="acPopup" class="ac-popup" role="listbox"></div>
@@ -552,9 +774,10 @@
 
       <div id="logBox" class="log-box">
         <div id="logToggle" class="log-header">
-          <span>コンパイルログ</span>
+          <span>コンパイルログ <span id="logDiagSummary" style="font-weight:400;margin-left:6px;"></span></span>
           <span id="logCaret">▼ 折りたたむ</span>
         </div>
+        <div id="logDiags" class="log-diags"></div>
         <pre id="logOutput">準備完了．「コンパイル」を押すと初回のみWASM・TeX Live・原ノ味フォントをIndexedDBへキャッシュします．</pre>
       </div>
     </section>
@@ -565,6 +788,12 @@
       <div class="pane-header">
         <span>PDFプレビュー</span>
         <div class="pdf-toolbar">
+          <span class="pdf-page-nav">
+            <button id="pdfPrevBtn" class="icon-btn" title="前のページ" disabled>◀</button>
+            <input id="pdfPageInput" class="pdf-page-input" type="number" min="1" value="1" disabled title="ページ番号を入力して移動" />
+            <span id="pdfPageTotal" class="pdf-page-total">/ 0</span>
+            <button id="pdfNextBtn" class="icon-btn" title="次のページ" disabled>▶</button>
+          </span>
           <button id="zoomOutBtn" class="icon-btn" title="縮小" disabled>−</button>
           <span id="zoomLabel" style="font-family:var(--mono);font-size:11px;min-width:38px;text-align:center;">幅合</span>
           <button id="zoomInBtn" class="icon-btn" title="拡大" disabled>＋</button>
@@ -1344,6 +1573,10 @@ let lnRafId = 0;
 function applyWordWrapUI() {
   editor.wrap = wordWrapEnabled ? 'soft' : 'off';
   editor.classList.toggle('nowrap', !wordWrapEnabled);
+  if (typeof editorHighlight !== 'undefined' && editorHighlight) {
+    editorHighlight.classList.toggle('nowrap', !wordWrapEnabled);
+    if (typeof syncHighlightWidth === 'function') syncHighlightWidth();
+  }
   toggleWrapBtn.textContent = wordWrapEnabled ? '折返: ON' : '折返: OFF';
   toggleWrapBtn.classList.toggle('active', wordWrapEnabled);
   lastLineCount = -1;
@@ -1531,15 +1764,19 @@ function openFileInEditor(path, skipSync = false) {
   }
 
   if (f.kind === 'text') {
+    if (typeof editorStage !== 'undefined' && editorStage) editorStage.style.display = 'block';
     editor.style.display = 'block';
     lineNumbers.style.display = 'block';
     binaryPreview.classList.remove('visible');
     binaryPreview.innerHTML = '';
     editor.value = f.content;
     updateLineNumbers();
+  if (typeof scheduleSyntaxHighlight === 'function') scheduleSyntaxHighlight();
+    if (typeof updateSyntaxHighlight === "function") updateSyntaxHighlight();
     updateDiagnosticsNow();
     updateCursorPos();
   } else {
+    if (typeof editorStage !== 'undefined' && editorStage) editorStage.style.display = 'none';
     editor.style.display = 'none';
     lineNumbers.style.display = 'none';
     binaryPreview.classList.add('visible');
@@ -1571,6 +1808,7 @@ function renderFileList() {
     return a.path.localeCompare(b.path);
   });
   fileCountEl.textContent = String(entries.length);
+  if (typeof renderOutline === 'function' && typeof sidePaneOutline !== 'undefined' && sidePaneOutline && !sidePaneOutline.classList.contains('hidden')) renderOutline();
   fileListEl.innerHTML = '';
 
   for (const f of entries) {
@@ -1957,7 +2195,14 @@ function onEditorMutated() {
   clearTimeout(lintTimer);
   lintTimer = setTimeout(updateDiagnosticsNow, 180);
   clearTimeout(symbolTimer);
-  symbolTimer = setTimeout(refreshSymbols, 500);
+  symbolTimer = setTimeout(() => {
+    refreshSymbols();
+    if (typeof renderOutline === 'function') renderOutline();
+  }, 500);
+  if (typeof refreshFindMatches === 'function' && findBar && findBar.classList.contains('open')) {
+    refreshFindMatches(false);
+  }
+  if (typeof scheduleAutoCompile === 'function') scheduleAutoCompile();
 }
 
 // ---------------------------------------------------------------------------
@@ -2272,7 +2517,7 @@ setupLogSplitter();
 // ---------------------------------------------------------------------------
 // Worker & Compile Wiring
 // ---------------------------------------------------------------------------
-let worker = new Worker('./compiler_worker.js?v=tl2026-v10');
+let worker = new Worker('./compiler_worker.js?v=tl2026-v13');
 let currentPdfBlobUrl = null;
 let currentPdfBytes = null;
 let isCompiling = false;
@@ -2338,6 +2583,7 @@ worker.onmessage = (ev) => {
     compileBtn.disabled = false;
     setOverlay(false);
     logOutput.textContent = msg.log || '';
+    if (typeof updateLogDiagnostics === 'function') updateLogDiagnostics(msg.log || '', msg.mainFile || mainFile);
     const t = msg.timings || {};
     if (msg.ok && msg.pdfBuffer) {
       currentPdfBytes = new Uint8Array(msg.pdfBuffer);
@@ -2463,7 +2709,10 @@ editor.addEventListener('keyup', (e) => {
   }
 });
 
-editor.addEventListener('scroll', () => { lineNumbers.scrollTop = editor.scrollTop; });
+editor.addEventListener('scroll', () => {
+  lineNumbers.scrollTop = editor.scrollTop;
+  if (typeof syncHighlightScroll === 'function') syncHighlightScroll();
+});
 editor.addEventListener('blur', () => {
   setTimeout(hideAutocomplete, 150);
 });
@@ -2764,6 +3013,7 @@ async function drawCurrentPdfDoc(seq = ++pdfRenderSeq) {
 
     await page.render({ canvasContext: ctx2d, viewport: vp }).promise;
   }
+  if (typeof updatePdfPageNavUI === 'function') updatePdfPageNavUI(doc.numPages);
 }
 
 zoomInBtn.addEventListener('click', () => {
@@ -4008,6 +4258,936 @@ document.addEventListener('visibilitychange', () => {
   saveActiveProjectNow();
 })();
 worker.postMessage({ type: 'status' });
+
+// ===========================================================================
+// v11 IDE Expansions: Find/Replace, Outline, Log Error Jump, iPad Math Bar,
+// Auto-Compile, Font Size, and PDF Page Navigation
+// ===========================================================================
+const sideTabFiles = document.getElementById('sideTabFiles');
+const sideTabOutline = document.getElementById('sideTabOutline');
+const sidePaneFiles = document.getElementById('sidePaneFiles');
+const sidePaneOutline = document.getElementById('sidePaneOutline');
+const outlineList = document.getElementById('outlineList');
+const outlineCount = document.getElementById('outlineCount');
+const refreshOutlineBtn = document.getElementById('refreshOutlineBtn');
+
+const findToggleBtn = document.getElementById('findToggleBtn');
+const findBar = document.getElementById('findBar');
+const findInput = document.getElementById('findInput');
+const replaceInput = document.getElementById('replaceInput');
+const findCountEl = document.getElementById('findCount');
+const findPrevBtn = document.getElementById('findPrevBtn');
+const findNextBtn = document.getElementById('findNextBtn');
+const findCaseBtn = document.getElementById('findCaseBtn');
+const findRegexBtn = document.getElementById('findRegexBtn');
+const findProjBtn = document.getElementById('findProjBtn');
+const findCloseBtn = document.getElementById('findCloseBtn');
+const replaceOneBtn = document.getElementById('replaceOneBtn');
+const replaceAllBtn = document.getElementById('replaceAllBtn');
+const findProjectResults = document.getElementById('findProjectResults');
+
+const mathBarToggleBtn = document.getElementById('mathBarToggleBtn');
+const mathToolbar = document.getElementById('mathToolbar');
+const mathCatsEl = document.getElementById('mathCats');
+const mathKeysEl = document.getElementById('mathKeys');
+
+const fontDecBtn = document.getElementById('fontDecBtn');
+const fontIncBtn = document.getElementById('fontIncBtn');
+const autoCompileBtn = document.getElementById('autoCompileBtn');
+
+const logDiagsEl = document.getElementById('logDiags');
+const logDiagSummaryEl = document.getElementById('logDiagSummary');
+
+const pdfPrevBtn = document.getElementById('pdfPrevBtn');
+const pdfNextBtn = document.getElementById('pdfNextBtn');
+const pdfPageInput = document.getElementById('pdfPageInput');
+const pdfPageTotal = document.getElementById('pdfPageTotal');
+
+// --- Helper: Jump to file & 1-indexed line (selecting line or match) ---
+function jumpToFileLine(targetPath, lineNum, selStartOffset = null, selLen = 0) {
+  if (targetPath && projectFiles.has(targetPath) && targetPath !== activeFile) {
+    openFileInEditor(targetPath);
+  }
+  const f = projectFiles.get(activeFile);
+  if (!f || f.kind !== 'text') return;
+  const text = editor.value || '';
+  let pos = 0;
+  if (selStartOffset !== null) {
+    pos = Math.max(0, Math.min(text.length, selStartOffset));
+  } else {
+    const targetLine = Math.max(1, Number(lineNum) || 1);
+    let curLine = 1;
+    for (let i = 0; i < text.length && curLine < targetLine; i++) {
+      if (text.charCodeAt(i) === 10) curLine++;
+      pos = i + 1;
+    }
+  }
+  const endPos = selLen > 0 ? Math.min(text.length, pos + selLen) : pos;
+  editor.focus();
+  editor.setSelectionRange(pos, endPos);
+  try {
+    const coords = getCaretCoordinates(editor, pos);
+    const targetTop = Math.max(0, coords.top - Math.floor(editor.clientHeight * 0.35));
+    editor.scrollTop = targetTop;
+    lineNumbers.scrollTop = editor.scrollTop;
+  } catch (_) {}
+  updateCursorPos();
+}
+
+// --- 1. Sidebar Tabs & Document Outline ---
+function switchSidebarTab(tab) {
+  const isOutline = tab === 'outline';
+  sideTabFiles.classList.toggle('active', !isOutline);
+  sideTabOutline.classList.toggle('active', isOutline);
+  sidePaneFiles.classList.toggle('hidden', isOutline);
+  sidePaneOutline.classList.toggle('hidden', !isOutline);
+  if (isOutline) renderOutline();
+}
+sideTabFiles.addEventListener('click', () => switchSidebarTab('files'));
+sideTabOutline.addEventListener('click', () => switchSidebarTab('outline'));
+refreshOutlineBtn.addEventListener('click', () => renderOutline());
+
+function parseTexOutline(text) {
+  const items = [];
+  const lines = text.split('\n');
+  const secRe = /\\(part|chapter|section|subsection|subsubsection)\*?\s*(?:\[[^\]]*\])?\s*\{([^}]+)\}/;
+  const envRe = /\\begin\{(theorem|lemma|proposition|corollary|definition|example|problem|remark|figure|table|align|equation)\*?\}(?:\[([^\]]+)\])?/;
+  const lblRe = /\\label\{([^}]+)\}/;
+  const depthMap = { part: 0, chapter: 0, section: 0, subsection: 1, subsubsection: 2 };
+  const labelMap = { part: '部', chapter: '章', section: '§', subsection: '§§', subsubsection: '§§§' };
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i];
+    const noComment = raw.replace(/(^|[^\\])%.*/, '$1');
+    const sm = secRe.exec(noComment);
+    if (sm) {
+      items.push({ kind: 'sec', badge: labelMap[sm[1]] || '§', title: sm[2].trim(), line: i + 1, depth: depthMap[sm[1]] ?? 1 });
+      continue;
+    }
+    const em = envRe.exec(noComment);
+    if (em) {
+      const title = em[2] ? `${em[1]} (${em[2].trim()})` : em[1];
+      items.push({ kind: 'env', badge: em[1].slice(0, 3), title, line: i + 1, depth: 2 });
+    }
+    const lm = lblRe.exec(noComment);
+    if (lm) {
+      items.push({ kind: 'lbl', badge: 'ref', title: lm[1].trim(), line: i + 1, depth: 3 });
+    }
+  }
+  return items;
+}
+
+function renderOutline() {
+  syncEditorToState();
+  outlineList.innerHTML = '';
+  const texFiles = Array.from(projectFiles.values())
+    .filter((f) => f.kind === 'text' && /\.(tex|ltx|sty|cls)$/i.test(f.path))
+    .sort((a, b) => (a.path === activeFile ? -1 : b.path === activeFile ? 1 : a.path.localeCompare(b.path)));
+  let total = 0;
+  for (const f of texFiles) {
+    const items = parseTexOutline(f.content || '');
+    if (items.length === 0) continue;
+    total += items.length;
+    if (texFiles.length > 1) {
+      const grp = document.createElement('div');
+      grp.className = 'outline-file-group';
+      grp.textContent = f.path + (f.path === activeFile ? '（編集中）' : '');
+      outlineList.appendChild(grp);
+    }
+    for (const it of items) {
+      const row = document.createElement('div');
+      row.className = `outline-item d${Math.min(3, it.depth)}`;
+      row.title = `${f.path}:${it.line} — ${it.title}`;
+      row.innerHTML = `<span class="outline-badge ${it.kind === 'env' ? 'env' : it.kind === 'lbl' ? 'lbl' : ''}">${escapeHtml(it.badge)}</span>`
+        + `<span style="overflow:hidden;text-overflow:ellipsis;">${escapeHtml(it.title)}</span>`
+        + `<span class="outline-line">L${it.line}</span>`;
+      row.addEventListener('click', () => jumpToFileLine(f.path, it.line));
+      outlineList.appendChild(row);
+    }
+  }
+  outlineCount.textContent = String(total);
+  if (total === 0) {
+    outlineList.innerHTML = '<div class="outline-empty"><code>\\section</code>・<code>\\subsection</code>・<code>\\label</code>・定理/図表環境を記述すると，ここに目次アウトラインが表示されます．</div>';
+  }
+}
+
+// --- 2. Find, Replace & Project-Wide Search ---
+let findCaseSensitive = false;
+let findUseRegex = false;
+let findMatches = [];
+let findCurrentIdx = -1;
+
+function buildFindRegExp(query) {
+  if (!query) return null;
+  const flags = findCaseSensitive ? 'g' : 'gi';
+  try {
+    const src = findUseRegex ? query : query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(src, flags);
+  } catch (_) {
+    return null;
+  }
+}
+
+function refreshFindMatches(jumpToNearest = true) {
+  const q = findInput.value;
+  findMatches = [];
+  if (!q) {
+    findCountEl.textContent = '0/0';
+    findCurrentIdx = -1;
+    return;
+  }
+  const re = buildFindRegExp(q);
+  if (!re) {
+    findCountEl.textContent = '正規表現不正';
+    findCurrentIdx = -1;
+    return;
+  }
+  const text = editor.value || '';
+  let m;
+  let guard = 0;
+  while ((m = re.exec(text)) !== null && guard++ < 5000) {
+    if (m[0].length === 0) { re.lastIndex++; continue; }
+    findMatches.push({ start: m.index, len: m[0].length });
+  }
+  if (findMatches.length === 0) {
+    findCountEl.textContent = '0/0';
+    findCurrentIdx = -1;
+    return;
+  }
+  if (jumpToNearest) {
+    const caret = editor.selectionStart || 0;
+    let idx = findMatches.findIndex((hit) => hit.start >= caret);
+    if (idx < 0) idx = 0;
+    findCurrentIdx = idx;
+    selectFindMatch(findCurrentIdx, false);
+  } else {
+    if (findCurrentIdx >= findMatches.length) findCurrentIdx = findMatches.length - 1;
+    findCountEl.textContent = `${Math.max(0, findCurrentIdx + 1)}/${findMatches.length}`;
+  }
+}
+
+function selectFindMatch(idx, focusEditor = true) {
+  if (findMatches.length === 0) return;
+  findCurrentIdx = ((idx % findMatches.length) + findMatches.length) % findMatches.length;
+  const hit = findMatches[findCurrentIdx];
+  findCountEl.textContent = `${findCurrentIdx + 1}/${findMatches.length}`;
+  if (focusEditor) editor.focus();
+  editor.setSelectionRange(hit.start, hit.start + hit.len);
+  try {
+    const coords = getCaretCoordinates(editor, hit.start);
+    editor.scrollTop = Math.max(0, coords.top - Math.floor(editor.clientHeight * 0.35));
+    lineNumbers.scrollTop = editor.scrollTop;
+  } catch (_) {}
+}
+
+function openFindBar(prefillSelection = true) {
+  findBar.classList.add('open');
+  findToggleBtn.classList.add('active');
+  if (prefillSelection && editor.selectionStart !== editor.selectionEnd) {
+    const sel = editor.value.slice(editor.selectionStart, editor.selectionEnd);
+    if (sel && !sel.includes('\n') && sel.length <= 80) findInput.value = sel;
+  }
+  findInput.focus();
+  findInput.select();
+  refreshFindMatches(true);
+}
+
+function closeFindBar() {
+  findBar.classList.remove('open');
+  findToggleBtn.classList.remove('active');
+  findProjectResults.classList.remove('open');
+  editor.focus();
+}
+
+findToggleBtn.addEventListener('click', () => {
+  if (findBar.classList.contains('open')) closeFindBar();
+  else openFindBar(true);
+});
+findCloseBtn.addEventListener('click', closeFindBar);
+findInput.addEventListener('input', () => refreshFindMatches(true));
+findInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    if (findMatches.length === 0) refreshFindMatches(true);
+    else selectFindMatch(findCurrentIdx + (e.shiftKey ? -1 : 1), false);
+  } else if (e.key === 'Escape') {
+    e.preventDefault();
+    closeFindBar();
+  }
+});
+replaceInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { e.preventDefault(); closeFindBar(); }
+});
+findNextBtn.addEventListener('click', () => {
+  if (findMatches.length === 0) refreshFindMatches(true);
+  else selectFindMatch(findCurrentIdx + 1, true);
+});
+findPrevBtn.addEventListener('click', () => {
+  if (findMatches.length === 0) refreshFindMatches(true);
+  else selectFindMatch(findCurrentIdx - 1, true);
+});
+findCaseBtn.addEventListener('click', () => {
+  findCaseSensitive = !findCaseSensitive;
+  findCaseBtn.classList.toggle('active', findCaseSensitive);
+  refreshFindMatches(true);
+});
+findRegexBtn.addEventListener('click', () => {
+  findUseRegex = !findUseRegex;
+  findRegexBtn.classList.toggle('active', findUseRegex);
+  refreshFindMatches(true);
+});
+replaceOneBtn.addEventListener('click', () => {
+  if (findMatches.length === 0 || findCurrentIdx < 0) return;
+  const hit = findMatches[findCurrentIdx];
+  const rep = replaceInput.value;
+  const val = editor.value;
+  editor.value = val.slice(0, hit.start) + rep + val.slice(hit.start + hit.len);
+  editor.setSelectionRange(hit.start + rep.length, hit.start + rep.length);
+  onEditorMutated();
+  refreshFindMatches(true);
+});
+replaceAllBtn.addEventListener('click', () => {
+  const q = findInput.value;
+  const re = buildFindRegExp(q);
+  if (!re) return;
+  const rep = replaceInput.value;
+  const before = editor.value;
+  const after = before.replace(re, rep);
+  if (after !== before) {
+    editor.value = after;
+    onEditorMutated();
+    refreshFindMatches(false);
+  }
+});
+findProjBtn.addEventListener('click', () => {
+  syncEditorToState();
+  const q = findInput.value;
+  const re = buildFindRegExp(q);
+  findProjectResults.innerHTML = '';
+  if (!re) {
+    findProjectResults.classList.remove('open');
+    return;
+  }
+  const hits = [];
+  for (const f of projectFiles.values()) {
+    if (f.kind !== 'text') continue;
+    const lines = (f.content || '').split('\n');
+    let offset = 0;
+    for (let i = 0; i < lines.length; i++) {
+      re.lastIndex = 0;
+      const m = re.exec(lines[i]);
+      if (m && m[0].length > 0) {
+        hits.push({ path: f.path, line: i + 1, start: offset + m.index, len: m[0].length, text: lines[i].trim() });
+        if (hits.length >= 120) break;
+      }
+      offset += lines[i].length + 1;
+    }
+    if (hits.length >= 120) break;
+  }
+  findProjectResults.classList.add('open');
+  if (hits.length === 0) {
+    findProjectResults.innerHTML = '<div style="padding:4px 6px;color:var(--muted);">プロジェクト内で一致なし</div>';
+    return;
+  }
+  for (const h of hits) {
+    const row = document.createElement('div');
+    row.className = 'find-proj-hit';
+    row.innerHTML = `<span class="find-proj-loc">${escapeHtml(h.path)}:${h.line}</span>`
+      + `<span class="find-proj-snip">${escapeHtml(h.text)}</span>`;
+    row.addEventListener('click', () => jumpToFileLine(h.path, h.line, h.start, h.len));
+    findProjectResults.appendChild(row);
+  }
+});
+
+// Global shortcuts: Ctrl/Cmd+F and Ctrl/Cmd+H
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'f' || e.key === 'F')) {
+    e.preventDefault();
+    openFindBar(true);
+  } else if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'h' || e.key === 'H')) {
+    e.preventDefault();
+    openFindBar(true);
+    replaceInput.focus();
+  }
+});
+
+// --- 3. iPad Quick LaTeX & Physics Math Toolbar ---
+const MATH_BAR_STORAGE_KEY = 'bts_math_bar';
+const MATH_CATEGORIES = [
+  {
+    id: 'basic', label: '基本',
+    keys: [
+      { label: '\\', insert: '\\' },
+      { label: '{ }', insert: '{$0}', wrap: true },
+      { label: '$ $', insert: '$$0$', wrap: true },
+      { label: '\\[ \\]', insert: '\\[\n  $0\n\\]', wrap: true },
+      { label: '^', insert: '^{$0}', wrap: true },
+      { label: '_', insert: '_{$0}', wrap: true },
+      { label: '&', insert: ' & ' },
+      { label: '\\\\', insert: ' \\\\\n' },
+      { label: '\\frac', insert: '\\frac{$0}{}', wrap: true },
+      { label: '\\sqrt', insert: '\\sqrt{$0}', wrap: true },
+      { label: '\\left(\\right)', insert: '\\left($0\\right)', wrap: true },
+      { label: '%', insert: '% ' },
+    ],
+  },
+  {
+    id: 'physics', label: 'acmast物理',
+    keys: [
+      { label: '\\dv', insert: '\\dv{$0}{t}', wrap: true },
+      { label: '\\pdv', insert: '\\pdv{$0}{x}', wrap: true },
+      { label: '\\dd', insert: '\\dd ' },
+      { label: '\\vec', insert: '\\vec{$0}', wrap: true },
+      { label: '\\bm', insert: '\\bm{$0}', wrap: true },
+      { label: '\\SI', insert: '\\SI{$0}{}', wrap: true },
+      { label: '\\eqref', insert: '\\eqref{$0}', wrap: true },
+      { label: '\\ref', insert: '\\ref{$0}', wrap: true },
+      { label: '\\label', insert: '\\label{$0}', wrap: true },
+      { label: '\\int', insert: '\\int_{$0}^{} ' },
+      { label: '\\sum', insert: '\\sum_{$0}^{} ' },
+      { label: '\\lim', insert: '\\lim_{$0} ' },
+      { label: '\\cancel', insert: '\\cancel{$0}', wrap: true },
+    ],
+  },
+  {
+    id: 'struct', label: '構造',
+    keys: [
+      { label: 'align', insert: '\\begin{align}\n  $0\n\\end{align}' },
+      { label: 'equation', insert: '\\begin{equation}\n  $0\n\\end{equation}' },
+      { label: 'cases', insert: '\\begin{cases}\n  $0 & \\\\\n   & \n\\end{cases}' },
+      { label: 'pmatrix', insert: '\\begin{pmatrix}\n  $0 & \\\\\n   & \n\\end{pmatrix}' },
+      { label: 'itemize', insert: '\\begin{itemize}\n  \\item $0\n\\end{itemize}' },
+      { label: 'enumerate', insert: '\\begin{enumerate}\n  \\item $0\n\\end{enumerate}' },
+      { label: 'figure', insert: '\\begin{figure}[htbp]\n  \\centering\n  $0\n  \\caption{}\n  \\label{fig:}\n\\end{figure}' },
+      { label: 'tikz', insert: '\\begin{tikzpicture}\n  $0\n\\end{tikzpicture}' },
+      { label: '\\section', insert: '\\section{$0}', wrap: true },
+      { label: '\\subsection', insert: '\\subsection{$0}', wrap: true },
+      { label: '\\textbf', insert: '\\textbf{$0}', wrap: true },
+    ],
+  },
+  {
+    id: 'greek', label: 'ギリシャ・記号',
+    keys: [
+      { label: 'α', insert: '\\alpha' }, { label: 'β', insert: '\\beta' },
+      { label: 'γ', insert: '\\gamma' }, { label: 'δ', insert: '\\delta' },
+      { label: 'ε', insert: '\\varepsilon' }, { label: 'θ', insert: '\\theta' },
+      { label: 'λ', insert: '\\lambda' }, { label: 'μ', insert: '\\mu' },
+      { label: 'π', insert: '\\pi' }, { label: 'ρ', insert: '\\rho' },
+      { label: 'σ', insert: '\\sigma' }, { label: 'τ', insert: '\\tau' },
+      { label: 'φ', insert: '\\varphi' }, { label: 'ω', insert: '\\omega' },
+      { label: 'Δ', insert: '\\Delta' }, { label: 'Θ', insert: '\\Theta' },
+      { label: 'Σ', insert: '\\Sigma' }, { label: 'Ω', insert: '\\Omega' },
+      { label: '∂', insert: '\\partial' }, { label: '∇', insert: '\\nabla' },
+      { label: '∞', insert: '\\infty' }, { label: 'ℏ', insert: '\\hbar' },
+      { label: '×', insert: '\\times ' }, { label: '·', insert: '\\cdot ' },
+      { label: '±', insert: '\\pm ' }, { label: '≤', insert: '\\le ' },
+      { label: '≥', insert: '\\ge ' }, { label: '≠', insert: '\\neq ' },
+      { label: '≈', insert: '\\approx ' }, { label: '→', insert: '\\to ' },
+    ],
+  },
+];
+
+let activeMathCat = 'basic';
+function insertMathKey(spec) {
+  const start = editor.selectionStart || 0;
+  const end = editor.selectionEnd || 0;
+  const val = editor.value || '';
+  const selected = val.slice(start, end);
+  let tpl = spec.insert;
+  let caretOffset;
+  if (tpl.includes('$0')) {
+    const idx = tpl.indexOf('$0');
+    const replacement = spec.wrap && selected ? selected : '';
+    tpl = tpl.slice(0, idx) + replacement + tpl.slice(idx + 2);
+    caretOffset = start + idx + replacement.length;
+  } else {
+    caretOffset = start + tpl.length;
+  }
+  editor.value = val.slice(0, start) + tpl + val.slice(end);
+  editor.focus();
+  editor.setSelectionRange(caretOffset, caretOffset);
+  onEditorMutated();
+}
+
+function renderMathToolbar() {
+  mathCatsEl.innerHTML = '';
+  for (const cat of MATH_CATEGORIES) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'math-cat-btn' + (cat.id === activeMathCat ? ' active' : '');
+    b.textContent = cat.label;
+    b.addEventListener('click', () => {
+      activeMathCat = cat.id;
+      renderMathToolbar();
+    });
+    mathCatsEl.appendChild(b);
+  }
+  mathKeysEl.innerHTML = '';
+  const cur = MATH_CATEGORIES.find((c) => c.id === activeMathCat) || MATH_CATEGORIES[0];
+  for (const k of cur.keys) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'math-key';
+    b.textContent = k.label;
+    b.addEventListener('mousedown', (e) => e.preventDefault()); // keep editor focus on iPad/desktop
+    b.addEventListener('click', () => insertMathKey(k));
+    mathKeysEl.appendChild(b);
+  }
+}
+
+function setMathBarOpen(open) {
+  mathToolbar.classList.toggle('open', open);
+  mathBarToggleBtn.classList.toggle('active', open);
+  try { localStorage.setItem(MATH_BAR_STORAGE_KEY, open ? '1' : '0'); } catch (_) {}
+  if (open) renderMathToolbar();
+}
+mathBarToggleBtn.addEventListener('click', () => setMathBarOpen(!mathToolbar.classList.contains('open')));
+(() => {
+  let saved = false;
+  try { saved = localStorage.getItem(MATH_BAR_STORAGE_KEY) === '1'; } catch (_) {}
+  if (saved) setMathBarOpen(true);
+})();
+
+// --- 4. Clickable TeX Compile Log Diagnostics (Errors & Warnings) ---
+function parseTexLogDiagnostics(logText, fallbackFile) {
+  const diags = [];
+  const lines = (logText || '').split('\n');
+  let curFile = fallbackFile || 'main.tex';
+  const fileRe = /\(\.\/([^\s()]+?\.(?:tex|sty|cls))/g;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    let fm;
+    while ((fm = fileRe.exec(line)) !== null) {
+      if (projectFiles.has(fm[1])) curFile = fm[1];
+    }
+    if (line.startsWith('! ')) {
+      const msg = line.slice(2).trim();
+      let errLine = null;
+      for (let j = i + 1; j < Math.min(lines.length, i + 10); j++) {
+        const lm = /^l\.(\d+)/.exec(lines[j]);
+        if (lm) { errLine = Number(lm[1]); break; }
+      }
+      diags.push({ kind: 'err', file: curFile, line: errLine, text: msg });
+      continue;
+    }
+    const wm = /(?:LaTeX|Package\s+\S+|Class\s+\S+)\s+Warning:\s*(.+?)(?:on input line (\d+))?\.?\s*$/.exec(line);
+    if (wm) {
+      let warnLine = wm[2] ? Number(wm[2]) : null;
+      if (!warnLine && i + 1 < lines.length) {
+        const nm = /on input line (\d+)/.exec(lines[i + 1]);
+        if (nm) warnLine = Number(nm[1]);
+      }
+      diags.push({ kind: 'warn', file: curFile, line: warnLine, text: wm[1].trim() });
+      continue;
+    }
+    const om = /(Overfull|Underfull)\s+\\[hv]box.*?at lines?\s+(\d+)/.exec(line);
+    if (om) {
+      diags.push({ kind: 'warn', file: curFile, line: Number(om[2]), text: `${om[1]} box` });
+    }
+  }
+  return diags;
+}
+
+function updateLogDiagnostics(logText, fallbackFile) {
+  const diags = parseTexLogDiagnostics(logText, fallbackFile);
+  const errCount = diags.filter((d) => d.kind === 'err').length;
+  const warnCount = diags.filter((d) => d.kind === 'warn').length;
+  if (errCount > 0 || warnCount > 0) {
+    const parts = [];
+    if (errCount) parts.push(`<span style="color:#fca5a5;">✕ エラー${errCount}</span>`);
+    if (warnCount) parts.push(`<span style="color:#fde68a;">⚠ 警告${warnCount}</span>`);
+    logDiagSummaryEl.innerHTML = parts.join(' / ');
+  } else {
+    logDiagSummaryEl.textContent = '';
+  }
+  logDiagsEl.innerHTML = '';
+  if (diags.length === 0) {
+    logDiagsEl.classList.remove('visible');
+    return;
+  }
+  logDiagsEl.classList.add('visible');
+  for (const d of diags.slice(0, 20)) {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = `log-diag-chip ${d.kind}`;
+    const loc = d.line ? `${d.file}:L${d.line}` : d.file;
+    chip.textContent = `${d.kind === 'err' ? '✕' : '⚠'} ${loc} ${d.text.slice(0, 48)}`;
+    chip.title = `${loc} — ${d.text}`;
+    chip.addEventListener('click', () => {
+      if (d.line) jumpToFileLine(d.file, d.line);
+      else if (projectFiles.has(d.file)) openFileInEditor(d.file);
+    });
+    logDiagsEl.appendChild(chip);
+  }
+}
+
+// --- 5. Editor Font Size Adjustment (synced with lineNumbers & editorMirror) ---
+const FONT_SIZE_KEY = 'bts_editor_font_size';
+let editorFontSize = 13.5;
+try {
+  const savedFs = parseFloat(localStorage.getItem(FONT_SIZE_KEY));
+  if (savedFs >= 11 && savedFs <= 22) editorFontSize = savedFs;
+} catch (_) {}
+
+function applyEditorFontSize() {
+  const px = `${editorFontSize}px`;
+  editor.style.fontSize = px;
+  lineNumbers.style.fontSize = px;
+  editorMirror.style.fontSize = px;
+  if (typeof editorHighlight !== 'undefined' && editorHighlight) editorHighlight.style.fontSize = px;
+  try { localStorage.setItem(FONT_SIZE_KEY, String(editorFontSize)); } catch (_) {}
+  updateLineNumbersNow();
+}
+fontDecBtn.addEventListener('click', () => {
+  editorFontSize = Math.max(11, Math.round((editorFontSize - 1) * 10) / 10);
+  applyEditorFontSize();
+});
+fontIncBtn.addEventListener('click', () => {
+  editorFontSize = Math.min(22, Math.round((editorFontSize + 1) * 10) / 10);
+  applyEditorFontSize();
+});
+applyEditorFontSize();
+
+// --- 6. Debounced Auto-Compile Toggle ---
+const AUTO_COMPILE_KEY = 'bts_auto_compile';
+let autoCompileEnabled = false;
+let autoCompileTimer = null;
+try { autoCompileEnabled = localStorage.getItem(AUTO_COMPILE_KEY) === '1'; } catch (_) {}
+
+function applyAutoCompileUI() {
+  autoCompileBtn.textContent = autoCompileEnabled ? '自動: ON' : '自動: OFF';
+  autoCompileBtn.classList.toggle('active', autoCompileEnabled);
+}
+autoCompileBtn.addEventListener('click', () => {
+  autoCompileEnabled = !autoCompileEnabled;
+  try { localStorage.setItem(AUTO_COMPILE_KEY, autoCompileEnabled ? '1' : '0'); } catch (_) {}
+  applyAutoCompileUI();
+});
+applyAutoCompileUI();
+
+function scheduleAutoCompile() {
+  if (!autoCompileEnabled) return;
+  clearTimeout(autoCompileTimer);
+  autoCompileTimer = setTimeout(() => {
+    if (!isCompiling && autoCompileEnabled) runCompile();
+  }, 1800);
+}
+
+// --- 7. PDF Page Jump & Scroll Sync ---
+let totalPdfPages = 0;
+function updatePdfPageNavUI(numPages) {
+  totalPdfPages = numPages || 0;
+  pdfPageTotal.textContent = `/ ${totalPdfPages}`;
+  pdfPageInput.max = String(Math.max(1, totalPdfPages));
+  const dis = totalPdfPages <= 0;
+  pdfPrevBtn.disabled = dis;
+  pdfNextBtn.disabled = dis;
+  pdfPageInput.disabled = dis;
+  if (!dis) pdfPageInput.value = '1';
+}
+
+function scrollToPdfPage(pageNum) {
+  if (totalPdfPages <= 0) return;
+  const clamped = Math.max(1, Math.min(totalPdfPages, Number(pageNum) || 1));
+  pdfPageInput.value = String(clamped);
+  const cards = pdfCanvasWrap.querySelectorAll('.pdf-page-card');
+  const target = cards[clamped - 1];
+  if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+pdfPrevBtn.addEventListener('click', () => scrollToPdfPage((Number(pdfPageInput.value) || 1) - 1));
+pdfNextBtn.addEventListener('click', () => scrollToPdfPage((Number(pdfPageInput.value) || 1) + 1));
+pdfPageInput.addEventListener('change', () => scrollToPdfPage(pdfPageInput.value));
+pdfCanvasWrap.addEventListener('scroll', () => {
+  if (totalPdfPages <= 1) return;
+  const cards = pdfCanvasWrap.querySelectorAll('.pdf-page-card');
+  const wrapTop = pdfCanvasWrap.scrollTop + 40;
+  let cur = 1;
+  for (let i = 0; i < cards.length; i++) {
+    if (cards[i].offsetTop <= wrapTop) cur = i + 1;
+    else break;
+  }
+  if (document.activeElement !== pdfPageInput) pdfPageInput.value = String(cur);
+}, { passive: true });
+
+
+// ===========================================================================
+// v12 Syntax Highlighting Engine (LaTeX / TeX / BibTeX)
+// ===========================================================================
+const editorStage = document.getElementById('editorStage');
+const editorHighlight = document.getElementById('editorHighlight');
+const toggleHighlightBtn = document.getElementById('toggleHighlightBtn');
+
+const SYNTAX_HL_KEY = 'bts_syntax_hl';
+let syntaxHighlightEnabled = true;
+try {
+  const savedHl = localStorage.getItem(SYNTAX_HL_KEY);
+  if (savedHl === '0') syntaxHighlightEnabled = false;
+} catch (_) {}
+
+const TEX_STRUCT_CMDS = new Set([
+  'documentclass', 'usepackage', 'RequirePackage', 'ProvidesPackage', 'ProvidesClass',
+  'part', 'chapter', 'section', 'subsection', 'subsubsection', 'paragraph', 'subparagraph',
+  'title', 'author', 'date', 'maketitle', 'tableofcontents', 'listoffigures', 'listoftables',
+  'input', 'include', 'includeonly', 'bibliography', 'bibliographystyle',
+  'newcommand', 'renewcommand', 'providecommand', 'newenvironment', 'renewenvironment',
+  'DeclareMathOperator', 'definecolor', 'usetikzlibrary', 'usepgfplotslibrary', 'pgfplotsset',
+  'geometry', 'pagestyle', 'thispagestyle', 'setlength', 'setcounter', 'addtolength',
+]);
+const TEX_REF_CMDS = new Set([
+  'label', 'ref', 'eqref', 'pageref', 'cite', 'citet', 'citep', 'cref', 'Cref', 'autoref', 'nameref', 'hyperref',
+]);
+
+function highlightBibTeX(src) {
+  let out = '';
+  let i = 0;
+  const n = src.length;
+  while (i < n) {
+    const ch = src[i];
+    if (ch === '%') {
+      let j = src.indexOf('\n', i);
+      if (j < 0) j = n;
+      out += `<span class="hl-cmt">${escapeHtml(src.slice(i, j))}</span>`;
+      i = j;
+      continue;
+    }
+    if (ch === '@') {
+      const m = /^@[A-Za-z]+/.exec(src.slice(i));
+      if (m) {
+        out += `<span class="hl-struct">${escapeHtml(m[0])}</span>`;
+        i += m[0].length;
+        continue;
+      }
+    }
+    if (ch === '{' || ch === '}' || ch === '=' || ch === ',') {
+      out += `<span class="hl-brace">${escapeHtml(ch)}</span>`;
+      i++;
+      continue;
+    }
+    if (ch === '"') {
+      let j = i + 1;
+      while (j < n && src[j] !== '"') { if (src[j] === '\\') j++; j++; }
+      if (j < n) j++;
+      out += `<span class="hl-refarg">${escapeHtml(src.slice(i, j))}</span>`;
+      i = j;
+      continue;
+    }
+    const fm = /^([A-Za-z_][A-Za-z0-9_-]*)(\s*=)/.exec(src.slice(i));
+    if (fm) {
+      out += `<span class="hl-envkw">${escapeHtml(fm[1])}</span>${escapeHtml(fm[2])}`;
+      i += fm[0].length;
+      continue;
+    }
+    out += escapeHtml(ch);
+    i++;
+  }
+  return out;
+}
+
+function highlightLaTeX(src) {
+  let out = '';
+  let i = 0;
+  const n = src.length;
+  let mathMode = null; // null | '$' | '$$' | '\\)' | '\\]'
+
+  while (i < n) {
+    const ch = src[i];
+
+    // Line comment (% not escaped)
+    if (ch === '%') {
+      let j = src.indexOf('\n', i);
+      if (j < 0) j = n;
+      out += `<span class="hl-cmt">${escapeHtml(src.slice(i, j))}</span>`;
+      i = j;
+      continue;
+    }
+
+    // Math delimiters $ / $$
+    if (ch === '$') {
+      const isDouble = src[i + 1] === '$';
+      const tok = isDouble ? '$$' : '$';
+      if (mathMode === tok) {
+        out += `<span class="hl-math">${tok}</span>`;
+        mathMode = null;
+      } else if (mathMode === null) {
+        out += `<span class="hl-math">${tok}</span>`;
+        mathMode = tok;
+      } else {
+        out += `<span class="hl-math">${tok}</span>`;
+      }
+      i += tok.length;
+      continue;
+    }
+
+    // Backslash commands & escapes
+    if (ch === '\\') {
+      const next = src[i + 1] || '';
+      if (next === '(' || next === '[') {
+        mathMode = next === '(' ? '\\)' : '\\]';
+        out += `<span class="hl-math">${escapeHtml('\\' + next)}</span>`;
+        i += 2;
+        continue;
+      }
+      if (next === ')' || next === ']') {
+        if (mathMode === '\\' + next) mathMode = null;
+        out += `<span class="hl-math">${escapeHtml('\\' + next)}</span>`;
+        i += 2;
+        continue;
+      }
+      if (next === '\\') {
+        out += `<span class="hl-op">\\\\</span>`;
+        i += 2;
+        continue;
+      }
+      if (/[A-Za-z@]/.test(next)) {
+        let j = i + 2;
+        while (j < n && /[A-Za-z@]/.test(src[j])) j++;
+        if (src[j] === '*') j++;
+        const fullCmd = src.slice(i, j);
+        const name = fullCmd.slice(1).replace(/\*$/, '');
+
+        // \begin{env} / \end{env}
+        if (name === 'begin' || name === 'end') {
+          out += `<span class="hl-envkw">${escapeHtml(fullCmd)}</span>`;
+          i = j;
+          const em = /^(\s*)(\{)([^}\n]*)(\})/.exec(src.slice(i));
+          if (em) {
+            out += escapeHtml(em[1])
+              + `<span class="hl-brace">{</span>`
+              + `<span class="hl-envname">${escapeHtml(em[3])}</span>`
+              + `<span class="hl-brace">}</span>`;
+            i += em[0].length;
+          }
+          continue;
+        }
+
+        // \label{...} / \ref{...} / \eqref{...} / \cite{...}
+        if (TEX_REF_CMDS.has(name)) {
+          out += `<span class="hl-refkw">${escapeHtml(fullCmd)}</span>`;
+          i = j;
+          const rm = /^(\s*)(\{)([^}\n]*)(\})/.exec(src.slice(i));
+          if (rm) {
+            out += escapeHtml(rm[1])
+              + `<span class="hl-brace">{</span>`
+              + `<span class="hl-refarg">${escapeHtml(rm[3])}</span>`
+              + `<span class="hl-brace">}</span>`;
+            i += rm[0].length;
+          }
+          continue;
+        }
+
+        if (TEX_STRUCT_CMDS.has(name)) {
+          out += `<span class="hl-struct">${escapeHtml(fullCmd)}</span>`;
+        } else if (mathMode) {
+          out += `<span class="hl-mathcmd">${escapeHtml(fullCmd)}</span>`;
+        } else {
+          out += `<span class="hl-cmd">${escapeHtml(fullCmd)}</span>`;
+        }
+        i = j;
+        continue;
+      }
+      // Single-char escaped symbol (\%, \$, \{, \,, \;, etc.)
+      if (next) {
+        out += `<span class="${mathMode ? 'hl-mathcmd' : 'hl-cmd'}">${escapeHtml('\\' + next)}</span>`;
+        i += 2;
+        continue;
+      }
+      out += '\\';
+      i++;
+      continue;
+    }
+
+    // Brackets & operators
+    if (ch === '{' || ch === '}' || ch === '[' || ch === ']') {
+      out += `<span class="hl-brace">${escapeHtml(ch)}</span>`;
+      i++;
+      continue;
+    }
+    if (ch === '&' || ch === '^' || ch === '_') {
+      out += `<span class="hl-op">${escapeHtml(ch)}</span>`;
+      i++;
+      continue;
+    }
+
+    // Bulk scan plain text up to next special character for speed
+    let j = i + 1;
+    while (j < n) {
+      const c = src[j];
+      if (c === '%' || c === '$' || c === '\\' || c === '{' || c === '}' || c === '[' || c === ']' || c === '&' || c === '^' || c === '_') break;
+      j++;
+    }
+    const chunk = escapeHtml(src.slice(i, j));
+    out += mathMode ? `<span class="hl-math">${chunk}</span>` : chunk;
+    i = j;
+  }
+  return out;
+}
+
+let hlRafId = 0;
+function syncHighlightScroll() {
+  if (!editorHighlight || !syntaxHighlightEnabled) return;
+  editorHighlight.scrollTop = editor.scrollTop;
+  editorHighlight.scrollLeft = editor.scrollLeft;
+}
+
+function syncHighlightWidth() {
+  if (!editorHighlight || !syntaxHighlightEnabled) return;
+  const cw = editor.clientWidth;
+  if (cw > 0) editorHighlight.style.width = cw + 'px';
+}
+
+function updateSyntaxHighlight() {
+  hlRafId = 0;
+  if (!editorHighlight) return;
+  if (!syntaxHighlightEnabled) {
+    editorHighlight.classList.add('hidden');
+    editor.classList.remove('hl-on');
+    return;
+  }
+  editorHighlight.classList.remove('hidden');
+  editor.classList.add('hl-on');
+  editorHighlight.classList.toggle('nowrap', !wordWrapEnabled);
+  editorHighlight.style.fontSize = `${editorFontSize}px`;
+  syncHighlightWidth();
+
+  const text = editor.value || '';
+  const ext = getExt(activeFile || 'main.tex');
+  let rendered;
+  if (ext === 'bib') {
+    rendered = highlightBibTeX(text);
+  } else if (ext === 'tex' || ext === 'ltx' || ext === 'sty' || ext === 'cls' || ext === 'tikz' || ext === 'dtx') {
+    rendered = highlightLaTeX(text);
+  } else {
+    rendered = escapeHtml(text);
+  }
+  editorHighlight.innerHTML = rendered + (text.endsWith('\n') ? ' ' : '\n');
+  syncHighlightScroll();
+}
+
+function scheduleSyntaxHighlight() {
+  if (!syntaxHighlightEnabled) return;
+  if (!hlRafId) hlRafId = requestAnimationFrame(updateSyntaxHighlight);
+}
+
+function applySyntaxHighlightUI() {
+  toggleHighlightBtn.textContent = syntaxHighlightEnabled ? '色分: ON' : '色分: OFF';
+  toggleHighlightBtn.classList.toggle('active', syntaxHighlightEnabled);
+  try { localStorage.setItem(SYNTAX_HL_KEY, syntaxHighlightEnabled ? '1' : '0'); } catch (_) {}
+  updateSyntaxHighlight();
+}
+
+toggleHighlightBtn.addEventListener('click', () => {
+  syntaxHighlightEnabled = !syntaxHighlightEnabled;
+  applySyntaxHighlightUI();
+});
+
+if (typeof ResizeObserver !== 'undefined') {
+  new ResizeObserver(() => {
+    syncHighlightWidth();
+    syncHighlightScroll();
+  }).observe(editor);
+}
+applySyntaxHighlightUI();
+
 window.__triggerCompile = runCompile;
 </script>
 </body>
