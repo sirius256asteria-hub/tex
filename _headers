@@ -13,3 +13,7 @@
 /compiler_worker.js
   Cache-Control: public, max-age=300
   X-Content-Type-Options: nosniff
+
+/sw.js
+  Cache-Control: no-cache
+  X-Content-Type-Options: nosniff

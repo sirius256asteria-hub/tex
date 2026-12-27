@@ -260,11 +260,11 @@
   textarea#editor.nowrap {
     white-space: pre; overflow-x: auto; overflow-wrap: normal; word-break: normal;
   }
-  /* LaTeX / BibTeX syntax highlight palette */
-  .hl-cmt { color: #64748b; font-style: italic; }
-  .hl-struct { color: #c084fc; font-weight: 600; }
-  .hl-envkw { color: #38bdf8; font-weight: 600; }
-  .hl-envname { color: #34d399; font-weight: 600; }
+  /* LaTeX / BibTeX syntax highlight palette (normal weight/style to prevent caret drift on iPadOS/Safari) */
+  .hl-cmt { color: #64748b; }
+  .hl-struct { color: #c084fc; }
+  .hl-envkw { color: #38bdf8; }
+  .hl-envname { color: #34d399; }
   .hl-refkw { color: #fbbf24; }
   .hl-refarg { color: #fde68a; }
   .hl-math { color: #67e8f9; }
@@ -682,8 +682,11 @@
               <button id="dupProjectBtn" class="icon-btn" title="現在のプロジェクトを複製">複製</button>
               <button id="renProjectBtn" class="icon-btn" title="プロジェクト名を変更">名変</button>
               <button id="delProjectBtn" class="icon-btn del" title="現在のプロジェクトを削除">削除</button>
+              <button id="backupAllProjBtn" class="icon-btn" title="全プロジェクトを1つのJSONファイルへバックアップ">全保存</button>
+              <button id="restoreAllProjBtn" class="icon-btn" title="バックアップJSONから全プロジェクトを復元">復元</button>
             </div>
             <input id="zipProjInput" type="file" accept=".zip,application/zip" hidden />
+            <input id="restoreProjInput" type="file" accept=".json,application/json" hidden />
           </div>
           <div class="sidebar-tabs" role="tablist">
             <button id="sideTabFiles" class="sidebar-tab active" type="button" role="tab">ファイル (<span id="fileCount">1</span>)</button>
@@ -1561,6 +1564,14 @@ const editorWrap = document.getElementById('editorWrap');
 const editor = document.getElementById('editor');
 const lineNumbers = document.getElementById('lineNumbers');
 const editorMirror = document.getElementById('editorMirror');
+const editorStage = document.getElementById('editorStage');
+const editorHighlight = document.getElementById('editorHighlight');
+const toggleHighlightBtn = document.getElementById('toggleHighlightBtn');
+const sidePaneOutline = document.getElementById('sidePaneOutline');
+const findBar = document.getElementById('findBar');
+let editorFontSize = 13.5;
+let syntaxHighlightEnabled = true;
+let hlRafId = 0;
 const toggleWrapBtn = document.getElementById('toggleWrapBtn');
 let wordWrapEnabled = true;
 try {
@@ -2064,7 +2075,8 @@ function renderAutocomplete() {
   const coords = getCaretCoordinates(editor, editor.selectionStart);
   const wrapRect = editorWrap.getBoundingClientRect();
   const maxLeft = Math.max(8, wrapRect.width - 260);
-  const left = Math.max(8, Math.min(maxLeft, coords.left + editor.offsetLeft));
+  const edOffsetLeft = editor.getBoundingClientRect().left - wrapRect.left;
+  const left = Math.max(8, Math.min(maxLeft, coords.left + edOffsetLeft));
   const popupH = Math.min(220, acState.items.length * 29 + 12);
   const top = coords.top + popupH > wrapRect.height - 8
     ? Math.max(6, coords.top - popupH - 24)
@@ -2517,7 +2529,7 @@ setupLogSplitter();
 // ---------------------------------------------------------------------------
 // Worker & Compile Wiring
 // ---------------------------------------------------------------------------
-let worker = new Worker('./compiler_worker.js?v=tl2026-v13');
+let worker = new Worker('./compiler_worker.js?v=tl2026-v14');
 let currentPdfBlobUrl = null;
 let currentPdfBytes = null;
 let isCompiling = false;
@@ -2864,7 +2876,10 @@ async function runAppSelfUpdate() {
   setStatus('busy', 'アプリ最新版を取得中...');
   try {
     if (typeof saveActiveProjectNow === 'function') {
-      await saveActiveProjectNow();
+      await saveActiveProjectNow(true);
+    }
+    if (typeof saveProjectsMirrorSync === 'function') {
+      saveProjectsMirrorSync(true);
     }
     if ('caches' in window) {
       const names = await caches.keys();
@@ -3950,13 +3965,95 @@ function openProjDb() {
   });
 }
 
+const PROJ_MIRROR_KEY = 'bts_projects_mirror_v1';
+const PROJ_HANDOFF_KEY = 'bts_update_handoff_v1';
+
+function serializeProjectsForStorage(list) {
+  return JSON.stringify(list.map((p) => ({
+    id: p.id,
+    name: p.name,
+    engine: p.engine,
+    mainFile: p.mainFile,
+    activeFile: p.activeFile,
+    updatedAt: p.updatedAt,
+    files: (p.files || []).map((f) => {
+      if (f.kind === 'binary') {
+        const bytes = f.content instanceof Uint8Array ? f.content : new Uint8Array(f.content || []);
+        if (bytes.byteLength > 1024 * 1024) return { path: f.path, kind: 'binary', skipped: true };
+        let bin = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) {
+          bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+        }
+        return { path: f.path, kind: 'binary', b64: btoa(bin) };
+      }
+      return { path: f.path, kind: 'text', content: String(f.content || '') };
+    }),
+  })));
+}
+
+function deserializeProjectsFromStorage(raw) {
+  if (!raw) return [];
+  const arr = JSON.parse(raw);
+  if (!Array.isArray(arr)) return [];
+  return arr.filter((p) => p && p.id && Array.isArray(p.files)).map((p) => ({
+    id: p.id,
+    name: p.name || '復元プロジェクト',
+    engine: p.engine || 'uplatex',
+    mainFile: p.mainFile || 'main.tex',
+    activeFile: p.activeFile || p.mainFile || 'main.tex',
+    updatedAt: p.updatedAt || Date.now(),
+    files: p.files.filter((f) => f && f.path && !f.skipped).map((f) => {
+      if (f.kind === 'binary' && typeof f.b64 === 'string') {
+        const bin = atob(f.b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return { path: f.path, kind: 'binary', content: bytes };
+      }
+      return { path: f.path, kind: 'text', content: String(f.content || '') };
+    }),
+  }));
+}
+
+function saveProjectsMirrorSync(alsoSession = false) {
+  if (!projectsList || projectsList.length === 0) return false;
+  try {
+    const serialized = serializeProjectsForStorage(projectsList);
+    try { localStorage.setItem(PROJ_MIRROR_KEY, serialized); } catch (_) {}
+    if (alsoSession) {
+      try { sessionStorage.setItem(PROJ_HANDOFF_KEY, serialized); } catch (_) {}
+    }
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function loadProjectsMirrorSync() {
+  try {
+    const handoff = sessionStorage.getItem(PROJ_HANDOFF_KEY);
+    if (handoff) {
+      const parsed = deserializeProjectsFromStorage(handoff);
+      if (parsed.length > 0) return parsed;
+    }
+  } catch (_) {}
+  try {
+    const mirror = localStorage.getItem(PROJ_MIRROR_KEY);
+    if (mirror) {
+      const parsed = deserializeProjectsFromStorage(mirror);
+      if (parsed.length > 0) return parsed;
+    }
+  } catch (_) {}
+  return [];
+}
+
 async function idbLoadAllProjects() {
   const db = await openProjDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(PROJ_STORE, 'readonly');
     const req = tx.objectStore(PROJ_STORE).getAll();
-    req.onsuccess = () => resolve(req.result || []);
-    req.onerror = () => reject(req.error);
+    req.onsuccess = () => { const res = req.result || []; db.close(); resolve(res); };
+    req.onerror = () => { db.close(); reject(req.error); };
+    tx.onabort = () => { db.close(); reject(tx.error || new Error('IDB aborted')); };
   });
 }
 
@@ -3965,8 +4062,9 @@ async function idbPutProject(proj) {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(PROJ_STORE, 'readwrite');
     tx.objectStore(PROJ_STORE).put(proj);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
+    tx.oncomplete = () => { db.close(); resolve(); };
+    tx.onerror = () => { db.close(); reject(tx.error); };
+    tx.onabort = () => { db.close(); reject(tx.error || new Error('IDB aborted')); };
   });
 }
 
@@ -3975,8 +4073,9 @@ async function idbDeleteProject(id) {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(PROJ_STORE, 'readwrite');
     tx.objectStore(PROJ_STORE).delete(id);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
+    tx.oncomplete = () => { db.close(); resolve(); };
+    tx.onerror = () => { db.close(); reject(tx.error); };
+    tx.onabort = () => { db.close(); reject(tx.error || new Error('IDB aborted')); };
   });
 }
 
@@ -4018,21 +4117,24 @@ function renderProjectSelect() {
   delProjectBtn.disabled = projectsList.length <= 1;
 }
 
-async function saveActiveProjectNow() {
-  if (!projBootDone || !activeProjectId) return;
+async function saveActiveProjectNow(alsoSession = false) {
+  if (!projBootDone || !activeProjectId) return false;
   clearTimeout(projSaveTimer);
   projSaveTimer = null;
   const snap = snapshotCurrentProject();
   const idx = projectsList.findIndex((p) => p.id === snap.id);
   if (idx >= 0) projectsList[idx] = snap;
   else projectsList.push(snap);
+  try { localStorage.setItem(PROJ_ACTIVE_KEY, snap.id); } catch (_) {}
+  const mirrorOk = saveProjectsMirrorSync(alsoSession);
   try {
     await idbPutProject(snap);
-    try { localStorage.setItem(PROJ_ACTIVE_KEY, snap.id); } catch (_) {}
     projectSaveState.textContent = '保存済';
     renderProjectSelect();
+    return true;
   } catch (_) {
-    projectSaveState.textContent = '未保存';
+    projectSaveState.textContent = mirrorOk ? 'ローカル保存済' : '未保存';
+    return mirrorOk;
   }
 }
 
@@ -4215,31 +4317,109 @@ delProjectBtn.addEventListener('click', async () => {
   if (!confirm(`プロジェクト「${cur.name}」を削除しますか？\n（この操作は取り消せません）`)) return;
   projectsList = projectsList.filter((p) => p.id !== cur.id);
   try { await idbDeleteProject(cur.id); } catch (_) {}
+  saveProjectsMirrorSync(false);
   const next = projectsList.slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
   activeProjectId = null;
   if (next) await switchToProject(next.id);
 });
 
-window.addEventListener('pagehide', () => { saveActiveProjectNow(); });
+window.addEventListener('beforeunload', () => {
+  if (projBootDone && activeProjectId) {
+    const snap = snapshotCurrentProject();
+    const idx = projectsList.findIndex((p) => p.id === snap.id);
+    if (idx >= 0) projectsList[idx] = snap;
+    saveProjectsMirrorSync(true);
+  }
+});
+window.addEventListener('pagehide', () => { saveActiveProjectNow(true); });
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') saveActiveProjectNow();
+  if (document.visibilityState === 'hidden') saveActiveProjectNow(false);
 });
 
-// Boot: load projects from IndexedDB or create initial default project
-(async () => {
+const backupAllProjBtn = document.getElementById('backupAllProjBtn');
+const restoreAllProjBtn = document.getElementById('restoreAllProjBtn');
+const restoreProjInput = document.getElementById('restoreProjInput');
+
+backupAllProjBtn.addEventListener('click', async () => {
+  await saveActiveProjectNow(false);
+  const jsonText = serializeProjectsForStorage(projectsList);
+  const blob = new Blob([jsonText], { type: 'application/json' });
+  const a = document.createElement('a');
+  const stamp = new Date().toISOString().slice(0, 10);
+  a.href = URL.createObjectURL(blob);
+  a.download = `tex-studio-backup-${stamp}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  setStatus('ok', `全${projectsList.length}件をバックアップ保存`);
+});
+
+restoreAllProjBtn.addEventListener('click', () => restoreProjInput.click());
+restoreProjInput.addEventListener('change', async () => {
+  const file = restoreProjInput.files && restoreProjInput.files[0];
+  restoreProjInput.value = '';
+  if (!file) return;
   try {
-    const saved = await idbLoadAllProjects();
-    if (saved && saved.length > 0) {
-      projectsList = saved;
-      let savedActive = null;
-      try { savedActive = localStorage.getItem(PROJ_ACTIVE_KEY); } catch (_) {}
-      const pick = projectsList.find((p) => p.id === savedActive)
-        || projectsList.slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
-      projBootDone = true;
-      await switchToProject(pick.id);
-      return;
+    const text = await file.text();
+    const restored = deserializeProjectsFromStorage(text);
+    if (!restored.length) { alert('有効なプロジェクトデータが見つかりませんでした．'); return; }
+    for (const p of restored) {
+      const idx = projectsList.findIndex((x) => x.id === p.id);
+      if (idx >= 0) projectsList[idx] = p;
+      else projectsList.push(p);
+      try { await idbPutProject(p); } catch (_) {}
     }
+    saveProjectsMirrorSync(false);
+    await switchToProject(restored[0].id);
+    setStatus('ok', `${restored.length}件のプロジェクトを復元`);
+  } catch (err) {
+    alert('復元に失敗しました: ' + (err && err.message ? err.message : err));
+  }
+});
+
+// Boot: load projects from IndexedDB, automatically falling back to sessionStorage/localStorage mirror
+(async () => {
+  let loaded = [];
+  let fromMirror = false;
+  try {
+    loaded = await idbLoadAllProjects();
   } catch (_) {}
+
+  if (!loaded || loaded.length === 0) {
+    const recovered = loadProjectsMirrorSync();
+    if (recovered.length > 0) {
+      loaded = recovered;
+      fromMirror = true;
+    }
+  } else {
+    // Also merge any newer unsaved snapshot from sessionStorage handoff (e.g. mid-update reload)
+    try {
+      const handoff = sessionStorage.getItem(PROJ_HANDOFF_KEY);
+      if (handoff) {
+        const hp = deserializeProjectsFromStorage(handoff);
+        for (const h of hp) {
+          const idx = loaded.findIndex((x) => x.id === h.id);
+          if (idx < 0) loaded.push(h);
+          else if ((h.updatedAt || 0) > (loaded[idx].updatedAt || 0)) loaded[idx] = h;
+        }
+        sessionStorage.removeItem(PROJ_HANDOFF_KEY);
+      }
+    } catch (_) {}
+  }
+
+  if (loaded && loaded.length > 0) {
+    projectsList = loaded;
+    if (fromMirror) {
+      for (const p of projectsList) { try { await idbPutProject(p); } catch (_) {} }
+    }
+    let savedActive = null;
+    try { savedActive = localStorage.getItem(PROJ_ACTIVE_KEY); } catch (_) {}
+    const pick = projectsList.find((p) => p.id === savedActive)
+      || projectsList.slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+    projBootDone = true;
+    await switchToProject(pick.id);
+    saveProjectsMirrorSync(false);
+    return;
+  }
 
   const initProj = {
     id: makeProjectId(),
@@ -4255,7 +4435,7 @@ document.addEventListener('visibilitychange', () => {
   loadProject(initProj.files, 'main.tex');
   projBootDone = true;
   renderProjectSelect();
-  saveActiveProjectNow();
+  saveActiveProjectNow(false);
 })();
 worker.postMessage({ type: 'status' });
 
@@ -4266,13 +4446,11 @@ worker.postMessage({ type: 'status' });
 const sideTabFiles = document.getElementById('sideTabFiles');
 const sideTabOutline = document.getElementById('sideTabOutline');
 const sidePaneFiles = document.getElementById('sidePaneFiles');
-const sidePaneOutline = document.getElementById('sidePaneOutline');
 const outlineList = document.getElementById('outlineList');
 const outlineCount = document.getElementById('outlineCount');
 const refreshOutlineBtn = document.getElementById('refreshOutlineBtn');
 
 const findToggleBtn = document.getElementById('findToggleBtn');
-const findBar = document.getElementById('findBar');
 const findInput = document.getElementById('findInput');
 const replaceInput = document.getElementById('replaceInput');
 const findCountEl = document.getElementById('findCount');
@@ -4822,7 +5000,6 @@ function updateLogDiagnostics(logText, fallbackFile) {
 
 // --- 5. Editor Font Size Adjustment (synced with lineNumbers & editorMirror) ---
 const FONT_SIZE_KEY = 'bts_editor_font_size';
-let editorFontSize = 13.5;
 try {
   const savedFs = parseFloat(localStorage.getItem(FONT_SIZE_KEY));
   if (savedFs >= 11 && savedFs <= 22) editorFontSize = savedFs;
@@ -4913,12 +5090,8 @@ pdfCanvasWrap.addEventListener('scroll', () => {
 // ===========================================================================
 // v12 Syntax Highlighting Engine (LaTeX / TeX / BibTeX)
 // ===========================================================================
-const editorStage = document.getElementById('editorStage');
-const editorHighlight = document.getElementById('editorHighlight');
-const toggleHighlightBtn = document.getElementById('toggleHighlightBtn');
 
 const SYNTAX_HL_KEY = 'bts_syntax_hl';
-let syntaxHighlightEnabled = true;
 try {
   const savedHl = localStorage.getItem(SYNTAX_HL_KEY);
   if (savedHl === '0') syntaxHighlightEnabled = false;
@@ -5122,7 +5295,6 @@ function highlightLaTeX(src) {
   return out;
 }
 
-let hlRafId = 0;
 function syncHighlightScroll() {
   if (!editorHighlight || !syntaxHighlightEnabled) return;
   editorHighlight.scrollTop = editor.scrollTop;
