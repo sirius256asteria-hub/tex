@@ -232,10 +232,12 @@
   textarea#editor {
     position: absolute; inset: 0; width: 100%; height: 100%; margin: 0;
     border: none; outline: none; resize: none; box-sizing: border-box;
+    -webkit-appearance: none; appearance: none; border-radius: 0;
     font-family: var(--mono); font-size: 13.5px; line-height: 1.6;
     padding: 12px 14px 32px 12px; tab-size: 2;
     letter-spacing: 0; word-spacing: 0; font-variant-ligatures: none;
     white-space: pre-wrap; overflow-wrap: break-word; word-break: break-word;
+    -webkit-text-size-adjust: 100%;
   }
   .editor-highlight {
     z-index: 1; pointer-events: none; overflow: hidden;
@@ -760,7 +762,7 @@
             <div id="lineNumbers" class="line-numbers" aria-hidden="true">1</div>
             <div id="editorStage" class="editor-stage">
               <pre id="editorHighlight" class="editor-highlight" aria-hidden="true"></pre>
-              <textarea id="editor" spellcheck="false" wrap="soft"></textarea>
+              <textarea id="editor" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" wrap="soft"></textarea>
             </div>
             <div id="editorMirror" class="editor-mirror" aria-hidden="true"></div>
             <div id="binaryPreview" class="binary-preview"></div>
@@ -2089,6 +2091,32 @@ function renderAutocomplete() {
   if (selEl) selEl.scrollIntoView({ block: 'nearest' });
 }
 
+function replaceEditorRange(start, end, replacement, newCaretPos = null) {
+  const prevTop = editor.scrollTop;
+  const prevLeft = editor.scrollLeft;
+  editor.focus();
+  editor.setSelectionRange(start, end);
+  let usedExec = false;
+  try {
+    usedExec = document.execCommand('insertText', false, replacement);
+  } catch (_) {}
+  if (!usedExec) {
+    if (typeof editor.setRangeText === 'function') {
+      editor.setRangeText(replacement, start, end, 'end');
+    } else {
+      const val = editor.value;
+      editor.value = val.slice(0, start) + replacement + val.slice(end);
+    }
+  }
+  const pos = newCaretPos !== null ? newCaretPos : start + replacement.length;
+  editor.setSelectionRange(pos, pos);
+  editor.scrollTop = prevTop;
+  editor.scrollLeft = prevLeft;
+  onEditorMutated();
+  lineNumbers.scrollTop = editor.scrollTop;
+  if (typeof syncHighlightScroll === 'function') syncHighlightScroll();
+}
+
 function insertSnippetAt(start, end, snippet) {
   const cursorMarker = snippet.indexOf('$0');
   const clean = cursorMarker >= 0 ? snippet.replace('$0', '') : snippet;
@@ -2096,11 +2124,8 @@ function insertSnippetAt(start, end, snippet) {
   // Avoid duplicating closing '}' if already right after cursor
   let actualEnd = end;
   if (clean.endsWith('}') && val[end] === '}') actualEnd = end + 1;
-  editor.value = val.slice(0, start) + clean + val.slice(actualEnd);
   const newPos = cursorMarker >= 0 ? start + cursorMarker : start + clean.length;
-  editor.selectionStart = editor.selectionEnd = newPos;
-  editor.focus();
-  onEditorMutated();
+  replaceEditorRange(start, actualEnd, clean, newPos);
 }
 
 function acceptAutocomplete(index = acState.selected) {
@@ -2202,6 +2227,7 @@ function updateDiagnosticsNow() {
 
 function onEditorMutated() {
   updateLineNumbers();
+  if (typeof scheduleSyntaxHighlight === 'function') scheduleSyntaxHighlight();
   scheduleProjectSave();
   syncEditorToState();
   clearTimeout(lintTimer);
@@ -2529,7 +2555,7 @@ setupLogSplitter();
 // ---------------------------------------------------------------------------
 // Worker & Compile Wiring
 // ---------------------------------------------------------------------------
-let worker = new Worker('./compiler_worker.js?v=tl2026-v14');
+let worker = new Worker('./compiler_worker.js?v=tl2026-v15');
 let currentPdfBlobUrl = null;
 let currentPdfBytes = null;
 let isCompiling = false;
@@ -2703,18 +2729,33 @@ templateSelect.addEventListener('change', () => {
   }
 });
 
-editor.addEventListener('input', () => {
+let editorIsComposing = false;
+editor.addEventListener('compositionstart', () => {
+  editorIsComposing = true;
+  hideAutocomplete();
+});
+editor.addEventListener('compositionend', () => {
+  editorIsComposing = false;
   onEditorMutated();
   updateCursorPos();
-  triggerAutocomplete();
+});
+
+editor.addEventListener('input', (e) => {
+  onEditorMutated();
+  updateCursorPos();
+  if (!editorIsComposing && !(e && e.isComposing)) {
+    triggerAutocomplete();
+  }
 });
 
 editor.addEventListener('click', () => {
   updateCursorPos();
   hideAutocomplete();
+  if (typeof syncHighlightScroll === 'function') syncHighlightScroll();
 });
 
 editor.addEventListener('keyup', (e) => {
+  if (typeof syncHighlightScroll === 'function') syncHighlightScroll();
   if (['ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'].includes(e.key)) {
     updateCursorPos();
     hideAutocomplete();
@@ -2730,6 +2771,8 @@ editor.addEventListener('blur', () => {
 });
 
 editor.addEventListener('keydown', (e) => {
+  // Never intercept keys during Japanese IME composition
+  if (editorIsComposing || e.isComposing || e.keyCode === 229) return;
   // Compile shortcut
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
     e.preventDefault();
@@ -2774,9 +2817,7 @@ editor.addEventListener('keydown', (e) => {
     if (tryExpandBeginEnvOnTab()) return;
     const s = editor.selectionStart;
     const end = editor.selectionEnd;
-    editor.value = editor.value.slice(0, s) + '  ' + editor.value.slice(end);
-    editor.selectionStart = editor.selectionEnd = s + 2;
-    onEditorMutated();
+    replaceEditorRange(s, end, '  ', s + 2);
     updateCursorPos();
   }
 });
@@ -4880,10 +4921,7 @@ function insertMathKey(spec) {
   } else {
     caretOffset = start + tpl.length;
   }
-  editor.value = val.slice(0, start) + tpl + val.slice(end);
-  editor.focus();
-  editor.setSelectionRange(caretOffset, caretOffset);
-  onEditorMutated();
+  replaceEditorRange(start, end, tpl, caretOffset);
 }
 
 function renderMathToolbar() {
@@ -5281,11 +5319,19 @@ function highlightLaTeX(src) {
       continue;
     }
 
+    // Reset unclosed single-$ math mode across blank line (paragraph break)
+    if (ch === '\n' && src[i + 1] === '\n' && mathMode === '$') {
+      mathMode = null;
+      out += '\n\n';
+      i += 2;
+      continue;
+    }
+
     // Bulk scan plain text up to next special character for speed
     let j = i + 1;
     while (j < n) {
       const c = src[j];
-      if (c === '%' || c === '$' || c === '\\' || c === '{' || c === '}' || c === '[' || c === ']' || c === '&' || c === '^' || c === '_') break;
+      if (c === '%' || c === '$' || c === '\\' || c === '{' || c === '}' || c === '[' || c === ']' || c === '&' || c === '^' || c === '_' || (c === '\n' && src[j + 1] === '\n' && mathMode === '$')) break;
       j++;
     }
     const chunk = escapeHtml(src.slice(i, j));
@@ -5331,13 +5377,19 @@ function updateSyntaxHighlight() {
   } else {
     rendered = escapeHtml(text);
   }
-  editorHighlight.innerHTML = rendered + (text.endsWith('\n') ? ' ' : '\n');
+  editorHighlight.innerHTML = text.endsWith('\n') ? (rendered + '\u200b') : rendered;
   syncHighlightScroll();
+  requestAnimationFrame(syncHighlightScroll);
 }
 
 function scheduleSyntaxHighlight() {
   if (!syntaxHighlightEnabled) return;
-  if (!hlRafId) hlRafId = requestAnimationFrame(updateSyntaxHighlight);
+  if ((editor.value || '').length <= 150000) {
+    if (hlRafId) { cancelAnimationFrame(hlRafId); hlRafId = 0; }
+    updateSyntaxHighlight();
+  } else if (!hlRafId) {
+    hlRafId = requestAnimationFrame(updateSyntaxHighlight);
+  }
 }
 
 function applySyntaxHighlightUI() {

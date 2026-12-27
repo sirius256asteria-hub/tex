@@ -1,12 +1,12 @@
 /* Browser TeX Studio Offline Service Worker */
-const SHELL_CACHE = 'bts-shell-v9';
+const SHELL_CACHE = 'bts-shell-v10';
 const PDFJS_CDN = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174';
 
 const LOCAL_SHELL_URLS = [
   './',
   './index.html',
   './compiler_worker.js',
-  './compiler_worker.js?v=tl2026-v14',
+  './compiler_worker.js?v=tl2026-v15',
   './favicon.ico',
   './icons/favicon-32.png',
   './icons/favicon-64.png',
